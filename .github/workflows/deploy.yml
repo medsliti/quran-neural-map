@@ -23,13 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Turns Pages on and sets its source to "GitHub Actions" the first time
-      # this runs, so the repository needs no manual Settings change. Uses the
-      # workflow's own token and the pages: write permission above.
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
