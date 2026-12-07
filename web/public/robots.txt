@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://medsliti.github.io/quran-neural-map/sitemap.xml

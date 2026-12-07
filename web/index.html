@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>خريطة القرآن الذهنية</title>
+    <meta
+      name="description"
+      content="اكتب جذرًا عربيًا وتصفّح كيف يرتبط بجذور وآيات أخرى في القرآن الكريم."
+    />
+    <link rel="preload" as="fetch" href="/roots/index.json" />
+    <link rel="canonical" href="%VITE_SITE_URL%" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="خريطة القرآن الذهنية" />
+    <meta property="og:title" content="خريطة القرآن الذهنية" />
+    <meta
+      property="og:description"
+      content="اكتب جذرًا عربيًا وتصفّح كيف يرتبط بجذور وآيات أخرى في القرآن الكريم."
+    />
+    <meta property="og:url" content="%VITE_SITE_URL%" />
+    <meta property="og:image" content="%VITE_SITE_URL%og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="خريطة ذهنية للجذر صبر: نواة مركزية تحيط بها ستة عصبونات موضوعية وآيات مرتبطة بها."
+    />
+    <meta property="og:locale" content="ar_AR" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="خريطة القرآن الذهنية" />
+    <meta
+      name="twitter:description"
+      content="اكتب جذرًا عربيًا وتصفّح كيف يرتبط بجذور وآيات أخرى في القرآن الكريم."
+    />
+    <meta name="twitter:image" content="%VITE_SITE_URL%og-image.png" />
+
+    <meta name="theme-color" content="#fcfcfd" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Loaded without blocking first paint; the noscript copy keeps it
+         working when JS is off. -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=optional"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=optional"
+      />
+    </noscript>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <h1>خريطة القرآن الذهنية</h1>
+        </div>
+        <div class="search" role="search">
+          <input
+            id="search-input"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            dir="rtl"
+            placeholder="&#1589;&#1576;&#1585;"
+            aria-label="الجذر"
+            aria-describedby="search-hint"
+          />
+          <span id="search-hint" class="hint">الجذر · بالعربية أو بحروف بكوالتر</span>
+          <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+        </div>
+      </header>
+
+      <main class="stage">
+        <div id="canvas" class="canvas" aria-label="الخريطة الذهنية"></div>
+        <div id="status" class="status" role="status"></div>
+        <aside id="panel" class="panel" hidden></aside>
+      </main>
+
+      <footer class="footer">
+        <p>
+          نص القرآن: نص تنزيل بالرسم العثماني، حقوق النشر &copy; مشروع تنزيل
+          &mdash;
+          <a href="https://tanzil.net" target="_blank" rel="noreferrer noopener">tanzil.net</a>،
+          مستخدَم دون تعديل بموجب
+          <a href="https://tanzil.net/docs/text_licence" target="_blank" rel="noreferrer noopener">رخصة تنزيل</a>.
+        </p>
+        <p>
+          التحليل الصرفي: المدونة القرآنية للغة العربية، الإصدار 0.4، حقوق النشر
+          &copy; قيس دوكس &mdash;
+          <a href="https://corpus.quran.com" target="_blank" rel="noreferrer noopener">corpus.quran.com</a>،
+          منشورة بموجب رخصة جنو العمومية (GNU General Public License).
+        </p>
+        <p class="footer-note">
+          كل آية عربية في هذه الصفحة منسوخة حرفيًا من ملف تنزيل. لا شيء منها
+          مُولَّد.
+        </p>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

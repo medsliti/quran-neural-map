@@ -1,0 +1,13 @@
+# Normalise text to LF in the repository. The CI runner is Linux, and a
+# shell step in the workflow would break on CRLF.
+* text=auto eol=lf
+
+# Binary assets: never touch these.
+*.png binary
+*.gif binary
+*.ico binary
+*.woff2 binary
+
+# Generated; keep them out of diffs and language stats.
+*.lock linguist-generated=true
+package-lock.json linguist-generated=true

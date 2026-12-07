@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  One entry only, deliberately. Every root is addressed by a URL fragment
+  (#/root/<root>), and crawlers ignore fragments: listing 1024 of them would
+  be 1024 duplicates of this same page.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://medsliti.github.io/quran-neural-map/</loc>
+    <changefreq>monthly</changefreq>
+  </url>
+</urlset>
