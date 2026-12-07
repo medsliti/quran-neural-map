@@ -198,6 +198,38 @@ export class Panel {
     body.append(note);
   }
 
+  /**
+   * Append a "People" strip to whatever the panel is showing: the people
+   * whose verses carry this root most.
+   */
+  showPeopleStrip(
+    entries: { person: { id: string; name: string; category: string }; count: number }[],
+    onPick: (id: string) => void,
+  ): void {
+    const body = this.el.querySelector(".panel-body");
+    if (!body || !entries.length) return;
+    body.querySelector(".people-strip-wrap")?.remove();
+
+    const wrap = document.createElement("div");
+    wrap.className = "people-strip-wrap";
+    const h = document.createElement("h3");
+    h.textContent = UI.peopleStrip;
+    const strip = document.createElement("div");
+    strip.className = "root-strip";
+    for (const { person, count } of entries) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `chip-button cat-${person.category}`;
+      b.dir = "rtl";
+      b.lang = "ar";
+      b.textContent = `${person.name} (${count})`;
+      b.addEventListener("click", () => onPick(person.id));
+      strip.append(b);
+    }
+    wrap.append(h, strip);
+    body.append(wrap);
+  }
+
   /** Scroll a shared verse into view and flash it. */
   highlightVerse(key: string): void {
     for (const el of this.el.querySelectorAll<HTMLElement>(".verse")) {

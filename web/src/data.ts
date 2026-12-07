@@ -1,4 +1,12 @@
-import type { RootIndex, RootMap } from "./types";
+import type {
+  PeopleByRoot,
+  PeopleIndex,
+  Person,
+  RootIndex,
+  RootMap,
+  SimilarIndex,
+  SimilarSura,
+} from "./types";
 
 /**
  * Data access. Nothing here invents content: a missing file is an error that
@@ -84,6 +92,67 @@ export async function loadVerseTexts(
     out.set(key, text);
   }
   return out;
+}
+
+let similarIndex: Promise<SimilarIndex> | null = null;
+const similarSuras = new Map<number, Promise<SimilarSura>>();
+
+/** The mutashabihat browse index: per-sura counts and the thresholds used. */
+export function loadSimilarIndex(): Promise<SimilarIndex> {
+  similarIndex ??= getJSON<SimilarIndex>(
+    `${BASE}/mutashabihat/index.json`,
+    "The similar-verse index",
+  );
+  return similarIndex;
+}
+
+/** One sura's look-alike verses, with the differing word positions. */
+export function loadSimilarSura(sura: number): Promise<SimilarSura> {
+  const cached = similarSuras.get(sura);
+  if (cached) return cached;
+  const pending = getJSON<SimilarSura>(
+    `${BASE}/mutashabihat/sura/${sura}.json`,
+    `Similar verses for sura ${sura}`,
+  ).catch((err) => {
+    similarSuras.delete(sura);
+    throw err;
+  });
+  similarSuras.set(sura, pending);
+  return pending;
+}
+
+let peopleIndex: Promise<PeopleIndex> | null = null;
+let peopleByRoot: Promise<PeopleByRoot> | null = null;
+const personCache = new Map<string, Promise<Person>>();
+
+export function loadPeopleIndex(): Promise<PeopleIndex> {
+  peopleIndex ??= getJSON<PeopleIndex>(
+    `${BASE}/people/index.json`,
+    "The people index",
+  );
+  return peopleIndex;
+}
+
+export function loadPeopleByRoot(): Promise<PeopleByRoot> {
+  peopleByRoot ??= getJSON<PeopleByRoot>(
+    `${BASE}/people/by-root.json`,
+    "The root-to-people table",
+  );
+  return peopleByRoot;
+}
+
+export function loadPerson(id: string): Promise<Person> {
+  const cached = personCache.get(id);
+  if (cached) return cached;
+  const pending = getJSON<Person>(
+    `${BASE}/people/${encodeURIComponent(id)}.json`,
+    `The entry for ${id}`,
+  ).catch((err) => {
+    personCache.delete(id);
+    throw err;
+  });
+  personCache.set(id, pending);
+  return pending;
 }
 
 export function loadRoot(root: string): Promise<RootMap> {

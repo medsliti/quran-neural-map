@@ -453,6 +453,231 @@ html, body {
   overflow: visible;
 }
 
+/* ---------- people ---------- */
+/* Each category has a colour AND a shape, so colour is never the only cue. */
+.cat-prophet .person-core { fill: #e9e6fb; stroke: #6f5fd6; }
+.cat-person  .person-core { fill: #e3f4ec; stroke: #2f8f73; }
+.cat-unseen  .person-core { fill: #fdf0e3; stroke: #c0612a; }
+.person-core { stroke-width: 2; }
+.person-node { cursor: pointer; }
+.person-node:hover .person-core { filter: brightness(0.96); }
+.person-node:focus-visible .person-core { stroke-width: 3.4; }
+.person-label { font-family: Amiri, serif; font-size: 15px; fill: var(--ink); }
+.person-centre-label { font-size: 34px; }
+.synapse-people { stroke: #cfcbe8; stroke-width: 1.2; opacity: 0.6; }
+
+.cat-prophet.nucleus .nucleus-core { stroke: #6f5fd6; }
+.cat-person.nucleus  .nucleus-core { stroke: #2f8f73; }
+.cat-unseen.nucleus  .nucleus-core { stroke: #c0612a; }
+
+.people-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 2px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-mark {
+  width: 12px;
+  height: 12px;
+  border: 2px solid;
+  display: inline-block;
+  flex: none;
+}
+.legend-mark.shape-circle { border-radius: 50%; }
+.legend-mark.shape-square { border-radius: 2px; }
+.legend-mark.shape-diamond { transform: rotate(45deg); border-radius: 2px; }
+.legend-mark.cat-prophet { background: #e9e6fb; border-color: #6f5fd6; }
+.legend-mark.cat-person  { background: #e3f4ec; border-color: #2f8f73; }
+.legend-mark.cat-unseen  { background: #fdf0e3; border-color: #c0612a; }
+
+.people-list { margin: 6px 0 0; padding: 0; list-style: none; }
+.person-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: start;
+  font: inherit;
+  padding: 7px 6px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.person-row:hover { background: var(--purple-soft); }
+.person-row:focus-visible { outline: 2px solid var(--purple-link); outline-offset: 2px; }
+.person-name { font-family: Amiri, serif; font-size: 18px; }
+.person-translit { font-size: 12px; color: var(--muted); flex: 1; }
+
+.chip-button.cat-prophet { border-color: #b9afef; }
+.chip-button.cat-person  { border-color: #9ed2bf; }
+.chip-button.cat-unseen  { border-color: #e2b58c; }
+.chip-static {
+  font-size: 15px;
+  font-family: Amiri, serif;
+  padding: 2px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.warn-note {
+  background: #fff8ec;
+  border: 1px solid #f0dcc0;
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: #7a5520;
+}
+.people-strip-wrap { margin-top: 18px; }
+
+/* ---------- mutashabihat ---------- */
+.sura-list, .verse-list { margin: 10px 0 0; padding: 0; list-style: none; }
+.sura-row, .verse-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  text-align: start;
+  font: inherit;
+  padding: 8px 6px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.sura-row:hover, .verse-row:hover { background: var(--purple-soft); }
+.sura-row:focus-visible, .verse-row:focus-visible,
+.chip-button:focus-visible, .link-button:focus-visible,
+.practice-choice:focus-visible, .practice-start:focus-visible {
+  outline: 2px solid var(--purple-link);
+  outline-offset: 2px;
+}
+.sura-name { font-family: Amiri, serif; font-size: 18px; flex: 1; }
+.verse-preview {
+  font-family: Amiri, serif;
+  font-size: 15px;
+  color: var(--muted);
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.count-badge {
+  flex: none;
+  min-width: 22px;
+  text-align: center;
+  font-size: 11.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--purple-soft);
+  color: var(--purple-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.link-button {
+  font: inherit;
+  font-size: 12.5px;
+  border: none;
+  background: none;
+  color: var(--purple-link);
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.comparison { margin: 16px 0; }
+.comparison-head {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.compare-verse { margin-bottom: 6px; }
+
+/* A differing word is coloured AND underlined: colour is never the only
+   signal. The two sides differ in hue as well, so they can be told apart. */
+.word-diff {
+  text-decoration: underline;
+  text-decoration-style: wavy;
+  text-underline-offset: 5px;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.side-a .word-diff { color: #8a3d12; background: #fdf0e3; text-decoration-color: #c0612a; }
+.side-b .word-diff { color: #1d5e4a; background: #e3f4ec; text-decoration-color: #2f9e7e; }
+.verse-missing { color: #9b2c2c; font-family: inherit; font-size: 13px; }
+
+.repetition-note { font-weight: 600; color: var(--amber-ink); }
+.repetition-refs, .root-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+.chip-button {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+.chip-button:hover { background: var(--purple-soft); }
+
+.practice-start {
+  margin-top: 10px;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 16px;
+  border: 1px solid #b9afef;
+  border-radius: 999px;
+  background: var(--purple-soft);
+  color: var(--purple-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.practice-prompt { margin: 12px 0; }
+.practice-blank {
+  display: inline-block;
+  min-width: 70px;
+  border-bottom: 2px dashed var(--amber);
+  color: var(--amber-ink);
+}
+.practice-choices { display: flex; gap: 10px; flex-wrap: wrap; }
+.practice-choice {
+  font-family: Amiri, serif;
+  font-size: 22px;
+  padding: 6px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+}
+.practice-choice:hover:not(:disabled) { background: var(--purple-soft); }
+.practice-choice:disabled { opacity: 0.55; cursor: default; }
+.practice-verdict { font-size: 13px; min-height: 1.4em; }
+.practice-verdict.is-right { color: #1d5e4a; font-weight: 600; }
+.practice-verdict.is-wrong { color: #9b2c2c; font-weight: 600; }
+
+.synapse-similar { stroke: #a79bec; opacity: 0.8; }
+.similar-centre-label { font-size: 30px; }
+.nav-link {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: none;
+}
+.nav-link:hover { background: var(--purple-soft); }
+
 /* ---------- compare mode ---------- */
 /* Two nuclei, one per hemisphere; smaller than the single-root nucleus so
    both lobes keep room for their themes. */
@@ -657,6 +882,8 @@ html, body {
   /* The map is drawn in a 1000-unit viewBox scaled to ~390px, so sizes here
      are in user units: these land near 11-12 real pixels. */
   .verse-label { font-size: 30px; }
+  /* 44 names do not fit the head at the size a handful of verse refs use */
+  .person-label { font-size: 19px; }
   .theme-label { font-size: 34px; }
   .nucleus-label { font-size: 78px; }
   .verse-core { r: 16; stroke-width: 2.6; }

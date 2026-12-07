@@ -10,8 +10,9 @@ import {
 } from "./brain";
 import { UI } from "./i18n";
 import { compareLayout, type CompareLayout, type SharedNode } from "./compare-layout";
+import { placeLabelsFor } from "./layout";
 import { layout, type LayoutOptions, synapse, type Layout, type ThemeNode, type VerseNode } from "./layout";
-import type { RootMap, SuraMeta } from "./types";
+import type { PeopleIndex, Person, PersonScope, RootMap, SuraMeta } from "./types";
 import { FULL_TIMELINE, type TimelineState } from "./timeline";
 
 type SVG = Selection<SVGSVGElement, unknown, null, undefined>;
@@ -254,7 +255,7 @@ export class NeuralMap {
    * family both move it - so the collision pass is given what the browser
    * actually draws rather than a formula.
    */
-  private measureLabel():
+  private measureLabel(cls = "verse-label"):
     | {
         charWidth: number;
         height: number;
@@ -273,7 +274,7 @@ export class NeuralMap {
       "http://www.w3.org/2000/svg",
       "text",
     );
-    probe.setAttribute("class", "verse-label");
+    probe.setAttribute("class", cls);
     // must match how real labels are drawn, or the measured offset is wrong
     probe.setAttribute("text-anchor", "middle");
     probe.setAttribute("x", "-9999");
@@ -507,6 +508,283 @@ export class NeuralMap {
 
     this.startSignals();
     return l;
+  }
+
+  /**
+   * A verse and its look-alikes: the verse in the middle, each match around
+   * it, the synapse thicker the more alike they are.
+   */
+  renderSimilarity(
+    centre: string,
+    matches: { other: string; jaccard: number }[],
+    onPick: (key: string) => void,
+  ): void {
+    this.lastRoot = null;
+    this.current = null;
+    this.selected = null;
+    const { cx, cy } = VIEW;
+
+    this.svg.attr("aria-label", UI.similarAria(centre));
+    this.content.selectAll("*").remove();
+    this.signals.selectAll("*").remove();
+
+    const n = Math.max(matches.length, 1);
+    const placed = matches.map((m, i) => {
+      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      return {
+        ...m,
+        x: cx + Math.cos(angle) * 250,
+        y: cy + Math.sin(angle) * 190,
+      };
+    });
+
+    const g = this.content.append("g");
+    g.selectAll("path")
+      .data(placed)
+      .join("path")
+      .attr("class", "synapse synapse-similar")
+      .attr("d", (d) => synapse(cx, cy, d.x, d.y, 0.1))
+      // thickness carries the similarity: 0.5 -> thin, 1.0 -> thick
+      .style("stroke-width", (d) => 1.5 + 9 * Math.max(0, d.jaccard - 0.45));
+
+    const nodes = g
+      .selectAll("g.similar-node")
+      .data(placed)
+      .join("g")
+      .attr("class", "similar-node")
+      .attr("transform", (d) => `translate(${d.x},${d.y})`)
+      .attr("tabindex", 0)
+      .attr("role", "button")
+      .attr("aria-label", (d) => UI.verseLabel(d.other))
+      .on("click", (_e, d) => onPick(d.other))
+      .on("keydown", (e: KeyboardEvent, d) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onPick(d.other);
+        }
+      });
+    nodes.append("circle").attr("class", "verse-halo").attr("r", 26);
+    nodes.append("circle").attr("class", "verse-core").attr("r", 18);
+    nodes
+      .append("text")
+      .attr("class", "verse-label")
+      .attr("dy", "2.6em")
+      .attr("text-anchor", "middle")
+      .text((d) => this.verseLabel(d.other));
+
+    const centreNode = this.content
+      .append("g")
+      .attr("class", "nucleus")
+      .attr("transform", `translate(${cx},${cy})`);
+    centreNode.append("circle").attr("class", "nucleus-breath").attr("r", 86);
+    centreNode.append("circle").attr("class", "nucleus-core").attr("r", 68);
+    centreNode
+      .append("text")
+      .attr("class", "nucleus-label similar-centre-label")
+      .attr("dy", "0.34em")
+      .text(this.verseLabel(centre));
+
+    this.startSignals();
+  }
+
+  /**
+   * The people network: one node per person, joined when they share a
+   * characteristic root. Category is shown by shape as well as colour.
+   */
+  renderPeople(
+    index: PeopleIndex,
+    drafts: boolean,
+    onPick: (id: string) => void,
+  ): void {
+    this.lastRoot = null;
+    this.current = null;
+    this.selected = null;
+    const { cx, cy } = VIEW;
+
+    this.svg.attr("aria-label", UI.peopleAria);
+    this.content.selectAll("*").remove();
+    this.signals.selectAll("*").remove();
+
+    const shapes = new Map(index.categories.map((c) => [c.id, c.shape]));
+    // busiest first, so the people with the most to show sit in the middle
+    const people = [...index.people].sort((a, b) => b.mentionCount - a.mentionCount);
+
+    const placed = people.map((person, i) => {
+      // two rings: the better-attested people inside
+      const ring = i < 12 ? 0 : 1;
+      const inRing = ring === 0 ? people.slice(0, 12) : people.slice(12);
+      const idx = ring === 0 ? i : i - 12;
+      const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / Math.max(inRing.length, 1);
+      const rx = ring === 0 ? 150 : 350;
+      const ry = ring === 0 ? 110 : 250;
+      return {
+        person,
+        x: cx + Math.cos(angle) * rx,
+        y: cy + Math.sin(angle) * ry,
+        roots: new Set(drafts ? person.topRootsDraft : person.topRoots),
+      };
+    });
+
+    // an edge when two people share a characteristic root
+    const edges: { a: (typeof placed)[number]; b: (typeof placed)[number] }[] = [];
+    for (let i = 0; i < placed.length; i++) {
+      for (let j = i + 1; j < placed.length; j++) {
+        const shared = [...placed[i]!.roots].filter((r) => placed[j]!.roots.has(r));
+        if (shared.length) edges.push({ a: placed[i]!, b: placed[j]! });
+      }
+    }
+
+    const g = this.content.append("g");
+    g.selectAll("path")
+      .data(edges)
+      .join("path")
+      .attr("class", "synapse synapse-people")
+      .attr("d", (d) => synapse(d.a.x, d.a.y, d.b.x, d.b.y, 0.12));
+
+    const nodes = g
+      .selectAll("g.person-node")
+      .data(placed)
+      .join("g")
+      .attr("class", (d) => `person-node cat-${d.person.category}`)
+      .attr("transform", (d) => `translate(${d.x},${d.y})`)
+      .attr("tabindex", 0)
+      .attr("role", "button")
+      .attr("aria-label", (d) => UI.personAria(d.person.name))
+      .on("click", (_e, d) => onPick(d.person.id))
+      .on("keydown", (e: KeyboardEvent, d) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onPick(d.person.id);
+        }
+      });
+
+    nodes.each(function (d) {
+      const shape = shapes.get(d.person.category) ?? "circle";
+      const el = select(this);
+      const r = 17;
+      if (shape === "circle") {
+        el.append("circle").attr("class", "person-core").attr("r", r);
+      } else if (shape === "square") {
+        el.append("rect")
+          .attr("class", "person-core")
+          .attr("x", -r)
+          .attr("y", -r)
+          .attr("width", r * 2)
+          .attr("height", r * 2)
+          .attr("rx", 3);
+      } else {
+        el.append("rect")
+          .attr("class", "person-core")
+          .attr("x", -r)
+          .attr("y", -r)
+          .attr("width", r * 2)
+          .attr("height", r * 2)
+          .attr("transform", "rotate(45)")
+          .attr("rx", 3);
+      }
+    });
+
+    // Person names are long and the nodes are packed, so the labels go
+    // through the same solver the root maps use: pushed off their own node,
+    // off every other node, off each other, and kept inside the head.
+    const labels = placed.map((d) => ({
+      x: d.x,
+      y: d.y,
+      key: d.person.name,
+      labelX: d.x,
+      labelY: d.y,
+    }));
+    placeLabelsFor(
+      [],
+      labels.map((node) => ({ node, ox: cx, oy: cy })),
+      {
+        labelMetrics: this.measureLabel("person-label"),
+        labelFontSize: 15,
+        verseRadius: 20,
+      },
+      placed.map((d) => ({ x: d.x, y: d.y, r: 24 })),
+    );
+
+    nodes
+      .append("text")
+      .attr("class", "verse-label person-label")
+      .attr("text-anchor", "middle")
+      .attr("x", (_d, i) => labels[i]!.labelX - placed[i]!.x)
+      .attr("y", (_d, i) => labels[i]!.labelY - placed[i]!.y)
+      .text((d) => d.person.name);
+
+    this.startSignals();
+  }
+
+  /** One person: them at the centre, their characteristic roots around. */
+  renderPerson(
+    person: Person,
+    scope: PersonScope,
+    onRoot: (root: string) => void,
+  ): void {
+    this.lastRoot = null;
+    this.current = null;
+    this.selected = null;
+    const { cx, cy } = VIEW;
+
+    this.svg.attr("aria-label", UI.personAria(person.name));
+    this.content.selectAll("*").remove();
+    this.signals.selectAll("*").remove();
+
+    const roots = scope.roots.slice(0, 8);
+    const n = Math.max(roots.length, 1);
+    const placed = roots.map((r, i) => {
+      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      return { ...r, x: cx + Math.cos(angle) * 250, y: cy + Math.sin(angle) * 190 };
+    });
+
+    const g = this.content.append("g");
+    g.selectAll("path")
+      .data(placed)
+      .join("path")
+      .attr("class", "synapse synapse-theme")
+      .attr("d", (d) => synapse(cx, cy, d.x, d.y, 0.1))
+      .style("stroke-width", (d) => 1.5 + Math.min(6, d.count));
+
+    const nodes = g
+      .selectAll("g.theme-node")
+      .data(placed)
+      .join("g")
+      .attr("class", "theme-node")
+      .attr("data-theme", (d) => d.root)
+      .attr("transform", (d) => `translate(${d.x},${d.y})`)
+      .attr("tabindex", 0)
+      .attr("role", "button")
+      .attr("aria-label", (d) => UI.themeLabel(d.root))
+      .on("click", (_e, d) => onRoot(d.root))
+      .on("keydown", (e: KeyboardEvent, d) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onRoot(d.root);
+        }
+      });
+    nodes.append("circle").attr("class", "theme-aura").attr("r", 42);
+    nodes.append("circle").attr("class", "theme-ring").attr("r", 33);
+    nodes.append("circle").attr("class", "theme-core").attr("r", 28);
+    nodes
+      .append("text")
+      .attr("class", "theme-label")
+      .attr("dy", "0.34em")
+      .text((d) => d.root);
+
+    const centre = this.content
+      .append("g")
+      .attr("class", `nucleus cat-${person.category}`)
+      .attr("transform", `translate(${cx},${cy})`);
+    centre.append("circle").attr("class", "nucleus-breath").attr("r", 86);
+    centre.append("circle").attr("class", "nucleus-core").attr("r", 70);
+    centre
+      .append("text")
+      .attr("class", "nucleus-label person-centre-label")
+      .attr("dy", "0.34em")
+      .text(person.name);
+
+    this.startSignals();
   }
 
   /** The root whose map is on screen, if any. */

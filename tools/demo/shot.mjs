@@ -41,7 +41,9 @@ const target = rawHash || `#/root/${encodeURIComponent(root)}`;
 await page.goto(`${APP_URL}/${target}`, {
   waitUntil: "domcontentloaded",
 });
-await page.waitForSelector("g.theme-node");
+await page.waitForSelector(arg("wait", "g.theme-node, g.similar-node"), {
+  timeout: 45000,
+});
 await sleep(1100);
 
 if (state === "hover") {

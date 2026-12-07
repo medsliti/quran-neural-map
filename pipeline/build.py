@@ -15,6 +15,7 @@ from . import config as cfg
 from .buckwalter import to_arabic
 from .metadata import as_payload, load_metadata
 from .morphology import Corpus, load_corpus
+from .mutashabihat import analyse, write_output
 from .neural_map import build_root_map
 from .tanzil import MissingDataError, Quran, load_quran
 
@@ -144,6 +145,16 @@ def build(
         written += 1
 
     shards = write_verse_shards(quran, cfg.VERSES_DIR, clean=clean)
+    from .build_people import build as build_people_data
+
+    people_stats = build_people_data(cfg.PEOPLE_DIR)
+    similar = write_output(
+        analyse(quran),
+        quran,
+        cfg.MUTASHABIHAT_DIR,
+        clean=clean,
+        verse_roots=corpus.verse_roots,
+    )
 
     index.sort(key=lambda e: (-e["occurrences"], e["root"]))
     (out_dir / "index.json").write_text(
@@ -171,6 +182,8 @@ def build(
 
     return {
         "shards": shards,
+        "people": people_stats["people"],
+        "similarPairs": similar["pairs"],
         "verses": len(quran),
         "rootsInCorpus": len(corpus.root_occurrences),
         "rootsWritten": written,
@@ -202,7 +215,9 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"{stats['rootsWritten']} root maps written to {stats['outputDir']} "
         f"({stats['rootsInCorpus']} roots in corpus, {stats['verses']} verses, "
-        f"{stats['shards']} verse shards)"
+        f"{stats['shards']} verse shards, "
+        f"{stats['similarPairs']} similar pairs, "
+        f"{stats['people']} people)"
     )
     return 0
 

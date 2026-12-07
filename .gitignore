@@ -23,6 +23,12 @@ data/raw/*.xml
 # Derived from the raw sources, rebuilt by `python -m pipeline.build`.
 web/public/roots/*.json
 web/public/verses/*.json
+web/public/people/*.json
+web/public/mutashabihat/index.json
+web/public/mutashabihat/sura/*.json
+
+# pipeline/data/*.yaml IS committed: it is reviewed data, not generated
+# output - people.yaml and story_passages.yaml carry human decisions.
 
 # --- Local / editor --------------------------------------------------------
 .DS_Store

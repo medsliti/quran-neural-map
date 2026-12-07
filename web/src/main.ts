@@ -1,15 +1,28 @@
 import "./style.css";
-import { DataError, loadIndex, loadRoot, loadVerseTexts } from "./data";
+import {
+  DataError,
+  loadIndex,
+  loadPeopleByRoot,
+  loadPeopleIndex,
+  loadPerson,
+  loadRoot,
+  loadSimilarIndex,
+  loadSimilarSura,
+  loadVerseTexts,
+} from "./data";
 import { UI } from "./i18n";
 import { NeuralMap } from "./map";
 import { Panel } from "./panel";
 import {
   currentRoute,
+  EMPTY_ROUTE,
   formatHash,
   go,
   type Route,
 } from "./router";
 import { Search } from "./search";
+import { PeopleView, scopeOf } from "./people";
+import { SimilarView } from "./similar";
 import { Timeline, type TimelineState } from "./timeline";
 import type { RootIndex, RootMap } from "./types";
 
@@ -66,6 +79,31 @@ const panel = new Panel(panelEl, () => {
   const route = currentRoute();
   if (route.theme) go({ root: route.root, theme: null });
 });
+
+const similar = new SimilarView(
+  panelEl,
+  {
+    openSura: (sura) => go({ similar: { sura, verse: null } }),
+    openVerse: (verse) => go({ similar: { sura: null, verse } }),
+    openRoot: (root) => go({ root }),
+    browse: () => go({ similar: { sura: null, verse: null } }),
+  },
+  (key) => map.verseLabel(key),
+);
+
+/** ?drafts=1 widens every people view to the unreviewed passages. */
+const DRAFTS = new URLSearchParams(window.location.search).get("drafts") === "1";
+
+const people = new PeopleView(
+  panelEl,
+  {
+    openPerson: (id) => go({ people: { person: id, root: null } }),
+    openPersonRoot: (id, root) => go({ people: { person: id, root } }),
+    openRoot: (root) => go({ root }),
+    back: () => go({ people: { person: null, root: null } }),
+  },
+  (key) => map.verseLabel(key),
+);
 
 const map = new NeuralMap(canvas, {
   onVerse: (n) => panel.showVerse(n),
@@ -154,6 +192,16 @@ const compareSearch = new Search(compareInput, compareSuggestions, (other) => {
 });
 
 function setTitle(route: Route): void {
+  if (route.people) {
+    const what = route.people.person ?? UI.peopleTitle;
+    document.title = `${what} — ${UI.peopleNav} — ${UI.title}`;
+    return;
+  }
+  if (route.similar) {
+    const what = route.similar.verse ?? UI.similarTitle;
+    document.title = `${what} — ${UI.similarNav} — ${UI.title}`;
+    return;
+  }
   if (!route.root) {
     document.title = UI.title;
     return;
@@ -180,6 +228,7 @@ async function showRoot(root: string): Promise<boolean> {
     map.render(data, layoutOpts());
     shown = data;
     applyReveal(timeline.current());
+    void attachPeopleStrip(data.root);
     status("");
     return true;
   } catch (err) {
@@ -213,9 +262,139 @@ async function showCompare(a: string, b: string): Promise<void> {
   }
 }
 
+/** The mutashabihat views: browse, one sura, one verse. */
+async function showSimilar(
+  index: RootIndex,
+  where: { sura: number | null; verse: string | null },
+): Promise<void> {
+  const suraName = (n: number) =>
+    index.suras.find((s) => s.index === n)?.name ?? String(n);
+  try {
+    if (where.verse) {
+      const sura = Number(where.verse.split(":")[0]);
+      status(UI.loading(where.verse), "loading");
+      const data = await loadSimilarSura(sura);
+      const verse = data.verses.find((v) => v.key === where.verse);
+      if (!verse) {
+        status(UI.noLookalikes(where.verse), "error");
+        similar.hide();
+        return;
+      }
+      const keys = [
+        verse.key,
+        ...(verse.matches ?? []).map((m) => m.other),
+        ...(verse.repetition ?? []),
+      ];
+      const texts = await loadVerseTexts(keys);
+      map.renderSimilarity(
+        verse.key,
+        (verse.matches ?? []).map((m) => ({ other: m.other, jaccard: m.jaccard })),
+        (key) => go({ similar: { sura: null, verse: key } }),
+      );
+      const render = () =>
+        similar.showVerse(verse, texts, () =>
+          similar.showPractice(verse, texts, render),
+        );
+      render();
+      status("");
+      return;
+    }
+
+    if (where.sura !== null) {
+      status(UI.loading(suraName(where.sura)), "loading");
+      const data = await loadSimilarSura(where.sura);
+      const texts = await loadVerseTexts(data.verses.map((v) => v.key));
+      map.renderSimilarity(
+        `${where.sura}:1`,
+        data.verses
+          .slice(0, 8)
+          .map((v) => ({ other: v.key, jaccard: v.matches?.[0]?.jaccard ?? 0.6 })),
+        (key) => go({ similar: { sura: null, verse: key } }),
+      );
+      similar.showSura(data, suraName, texts);
+      status("");
+      return;
+    }
+
+    status(UI.loading(UI.similarTitle), "loading");
+    const browse = await loadSimilarIndex();
+    map.renderSimilarity(
+      "1:1",
+      browse.suras
+        .slice()
+        .sort((a, b) => b.verses - a.verses)
+        .slice(0, 8)
+        .map((s) => ({ other: `${s.sura}:1`, jaccard: 0.6 })),
+      (key) => go({ similar: { sura: Number(key.split(":")[0]), verse: null } }),
+    );
+    similar.showBrowse(browse, suraName);
+    status("");
+  } catch (err) {
+    similar.hide();
+    status(
+      err instanceof DataError ? err.message : String(err),
+      "error",
+    );
+  }
+}
+
+/** The people views: the network, one person, or a person's root. */
+async function showPeople(where: {
+  person: string | null;
+  root: string | null;
+}): Promise<void> {
+  try {
+    if (!where.person) {
+      status(UI.loading(UI.peopleTitle), "loading");
+      const index = await loadPeopleIndex();
+      map.renderPeople(index, DRAFTS, (id) =>
+        go({ people: { person: id, root: null } }),
+      );
+      people.showIndex(index, DRAFTS);
+      status("");
+      return;
+    }
+
+    status(UI.loading(where.person), "loading");
+    const person = await loadPerson(where.person);
+    const scope = scopeOf(person, DRAFTS);
+    map.renderPerson(person, scope, (root) =>
+      go({ people: { person: person.id, root } }),
+    );
+
+    if (where.root) {
+      const entry = scope.roots.find((r) => r.root === where.root);
+      const texts = entry
+        ? await loadVerseTexts(entry.verses)
+        : new Map<string, string>();
+      people.showPersonRoot(person, where.root, DRAFTS, texts);
+    } else {
+      people.showPerson(person, DRAFTS);
+    }
+    status("");
+  } catch (err) {
+    people.hide();
+    status(err instanceof DataError ? err.message : String(err), "error");
+  }
+}
+
 async function applyRoute(index: RootIndex): Promise<void> {
   const route = currentRoute();
   setTitle(route);
+
+  if (route.people) {
+    shown = null;
+    compareInput.value = "";
+    await showPeople(route.people);
+    return;
+  }
+
+  if (route.similar) {
+    shown = null;
+    compareInput.value = "";
+    await showSimilar(index, route.similar);
+    return;
+  }
 
   if (!route.root) {
     status(UI.prompt);
@@ -246,7 +425,11 @@ async function applyRoute(index: RootIndex): Promise<void> {
   input.value = hit.root;
 
   // canonicalise a legacy or loosely-spelled URL without adding history
-  const canonical: Route = { root: hit.root, theme: route.theme, compare: null };
+  const canonical: Route = {
+    ...EMPTY_ROUTE,
+    root: hit.root,
+    theme: route.theme,
+  };
   if (formatHash(canonical) !== window.location.hash) {
     go(canonical, { replace: true });
   }
@@ -266,7 +449,35 @@ async function applyRoute(index: RootIndex): Promise<void> {
 
   map.selectTheme(null);
   panel.showRoot(shown!);
-  setTitle({ root: hit.root, theme: null, compare: null });
+  void attachPeopleStrip(shown!.root);
+  setTitle({ ...EMPTY_ROUTE, root: hit.root });
+}
+
+/**
+ * The "People" strip on a root map: who carries this root most.
+ *
+ * Loaded after the panel is drawn so a slow table never delays the map.
+ */
+async function attachPeopleStrip(root: string): Promise<void> {
+  try {
+    const [byRoot, index] = await Promise.all([
+      loadPeopleByRoot(),
+      loadPeopleIndex(),
+    ]);
+    const entries = byRoot[DRAFTS ? "draft" : "reviewed"]?.[root] ?? [];
+    if (!entries.length) return;
+    const names = new Map(index.people.map((p) => [p.id, p]));
+    panel.showPeopleStrip(
+      entries
+        .map((e) => ({ person: names.get(e.person), count: e.count }))
+        .filter((e): e is { person: (typeof index.people)[number]; count: number } =>
+          Boolean(e.person),
+        ),
+      (id) => go({ people: { person: id, root: null } }),
+    );
+  } catch {
+    // the strip is an extra; a root map is fine without it
+  }
 }
 
 async function boot(): Promise<void> {

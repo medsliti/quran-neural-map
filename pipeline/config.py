@@ -36,6 +36,41 @@ TOP_FORMS = 24
 #: Drop neighbours whose PMI is <= 0 (they co-occur less than chance).
 REQUIRE_POSITIVE_PMI = True
 
+# --- people and story passages ------------------------------------------
+DATA_DIR = ROOT_DIR / "pipeline" / "data"
+PEOPLE_FILE = DATA_DIR / "people.yaml"
+STORY_PASSAGES_FILE = DATA_DIR / "story_passages.yaml"
+#: Verses to include either side of a name mention when drafting a passage.
+#: A draft is a starting point for review, not an answer.
+STORY_WINDOW = 4
+#: Draft ranges closer than this are merged into one.
+STORY_MERGE_GAP = 3
+#: Where the people output is written.
+PEOPLE_DIR = ROOT_DIR / "web" / "public" / "people"
+
+# --- mutashabihat (similar verses) --------------------------------------
+#: Word n-gram length used to find candidate pairs. Two verses can only reach
+#: MUTASHABIHAT_MIN_COMMON_RUN identical consecutive words if they share an
+#: n-gram of this length, so the index loses no real pair.
+MUTASHABIHAT_NGRAM = 3
+#: Minimum word-level Jaccard similarity for a pair to be kept.
+MUTASHABIHAT_MIN_JACCARD = 0.5
+#: Minimum run of identical consecutive words.
+MUTASHABIHAT_MIN_COMMON_RUN = 4
+#: Alternative to the run rule, for verses that say the same things in a
+#: different order: the share of the shorter verse's words that match in
+#: sequence. 2:58 / 7:161 is the textbook case - the same clauses, reordered,
+#: so its longest identical run is only 3 words. Between 0.50 and 0.60 this
+#: admits the same 136 pairs, so the exact value is not load-bearing.
+MUTASHABIHAT_MIN_MATCHED_RATIO = 0.55
+#: Verses shorter than this are reported only when word-for-word identical.
+MUTASHABIHAT_MIN_WORDS = 4
+#: Skip n-grams shared by more than this many verses: formulaic openings that
+#: would re-create the quadratic comparison the index exists to avoid.
+MUTASHABIHAT_MAX_BUCKET = 60
+#: Where the per-sura similarity files are written.
+MUTASHABIHAT_DIR = ROOT_DIR / "web" / "public" / "mutashabihat"
+
 # --- stoplist -------------------------------------------------------------
 #: Very frequent / grammatically ubiquitous roots.  They co-occur with almost
 #: everything, so they carry no thematic signal and are excluded from the
