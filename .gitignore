@@ -17,10 +17,12 @@ npm-debug.log*
 # locally and in CI. See data/raw/README.md.
 data/raw/*.txt
 data/raw/*.zip
+data/raw/*.xml
 
 # --- Generated -------------------------------------------------------------
 # Derived from the raw sources, rebuilt by `python -m pipeline.build`.
 web/public/roots/*.json
+web/public/verses/*.json
 
 # --- Local / editor --------------------------------------------------------
 .DS_Store

@@ -46,7 +46,20 @@ export interface IndexEntry {
   verseCount: number;
 }
 
+/** One sura's metadata, from Tanzil's quran-data.xml (CC-BY). */
+export interface SuraMeta {
+  index: number;
+  /** Position in the traditional revelation sequence, 1-114. Sura-level. */
+  order: number;
+  type: "Meccan" | "Medinan";
+  ayas: number;
+  name: string;
+  tname: string;
+  ename: string;
+}
+
 export interface RootIndex {
+  suras: SuraMeta[];
   verseCount: number;
   rootCount: number;
   roots: IndexEntry[];

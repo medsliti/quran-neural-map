@@ -5,6 +5,7 @@ Place the two upstream data files here. They are **not** redistributed in this r
 | File | Source | Format |
 |------|--------|--------|
 | `quran-uthmani.txt` | <https://tanzil.net/download/> (Uthmani text, "Text only", UTF-8) | `sura|aya|text` per line |
+| `quran-data.xml` | <https://tanzil.net/res/text/metadata/quran-data.xml> | sura metadata: revelation order, Meccan/Medinan, names |
 | `quranic-corpus-morphology-0.4.txt` | <https://corpus.quran.com/download/> (Quranic Arabic Corpus morphology v0.4) | tab-separated, `(sura:aya:word:segment)` + Buckwalter form/tag/features |
 
 Both files may keep their original header/comment lines (`#...`); the parsers skip them.

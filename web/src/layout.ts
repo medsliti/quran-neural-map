@@ -48,11 +48,18 @@ export interface LayoutOptions {
     height: number;
     offsetX: number;
     offsetY: number;
+    measure?: (text: string) => number;
   };
+  /** How a verse key is written on the map, e.g. "الزخرف 37". */
+  labelText?: (key: string) => string;
   /** Distance from a theme neuron to its ring of verse neurons. */
   verseGap?: number;
   /** Outer radius of a verse neuron, so labels clear their own dot. */
   verseRadius?: number;
+  /** Outer radius of a theme neuron, treated as an obstacle for labels. */
+  themeRadius?: number;
+  /** Outer radius of the central nucleus, likewise. */
+  nucleusRadius?: number;
   /** Degrees between neighbouring verse neurons on that ring. */
   stepDegrees?: number;
 }
@@ -85,6 +92,16 @@ interface LabelMetrics {
   /** Where the painted box sits relative to the text's (x, y). */
   offsetX: number;
   offsetY: number;
+  /**
+   * Exact width of a label's text in viewBox units. Labels are Arabic sura
+   * names now, whose glyph widths vary far too much for a per-character
+   * estimate, so the renderer supplies a real measurer.
+   */
+  measure?: (text: string) => number;
+}
+
+function widthOf(text: string, m: LabelMetrics): number {
+  return m.measure ? m.measure(text) : text.length * m.charWidth;
 }
 
 function metricsFor(fontSize: number): LabelMetrics {
@@ -176,8 +193,98 @@ export function layout(root: RootMap, opts: LayoutOptions = {}): Layout {
     ...base,
     gap: gapFor(base.height, opts.verseRadius ?? 13),
   };
-  placeLabels(themes, cx, cy, metrics);
+  placeLabels(themes, cx, cy, metrics, opts.labelText, [
+    { x: cx, y: cy, r: (opts.nucleusRadius ?? 70) + 6 },
+    ...themes.map((t) => ({ x: t.x, y: t.y, r: (opts.themeRadius ?? 33) + 5 })),
+    ...themes.flatMap((t) =>
+      t.verses.map((v) => ({ x: v.x, y: v.y, r: (opts.verseRadius ?? 13) + 3 })),
+    ),
+  ]);
   return { root, cx, cy, themes };
+}
+
+/**
+ * A label the solver can move: its anchor (the node), the text it carries,
+ * and where to write the result back.
+ */
+export interface LabelBox {
+  x: number;
+  y: number;
+  ax: number;
+  ay: number;
+  key: string;
+  commit(x: number, y: number): void;
+}
+
+/**
+ * Something a label must not cover: a neuron. Obstacles never move, so a
+ * label pushed against one is displaced by the whole overlap.
+ */
+export interface Obstacle {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Resolve the label metrics for a set of layout options. */
+export function labelMetricsFrom(opts: LayoutOptions): LabelMetrics {
+  const fontSize = opts.labelFontSize ?? BASE_LABEL_FONT;
+  const base = opts.labelMetrics
+    ? { ...metricsFor(fontSize), ...opts.labelMetrics }
+    : metricsFor(fontSize);
+  return { ...base, gap: gapFor(base.height, opts.verseRadius ?? 13) };
+}
+
+/**
+ * Place and de-overlap an arbitrary set of labels. Compare mode uses this
+ * for both lobes and the fissure at once, so a label on one side can never
+ * collide with one on the other.
+ */
+export function placeLabelsFor(
+  verses: { node: VerseNode; ox: number; oy: number }[],
+  shared: {
+    node: { x: number; y: number; key: string; labelX: number; labelY: number };
+    ox: number;
+    oy: number;
+  }[],
+  opts: LayoutOptions,
+  obstacles: Obstacle[] = [],
+): void {
+  const m = labelMetricsFrom(opts);
+  const label = (key: string) => (opts.labelText ? opts.labelText(key) : key);
+  const boxes: LabelBox[] = [
+    ...verses.map(({ node, ox, oy }) =>
+      anchored(node.x, node.y, label(node.verse.key), ox, oy, m, (x, y) => {
+        node.labelX = x;
+        node.labelY = y;
+        node.labelAnchor = "middle";
+      }),
+    ),
+    ...shared.map(({ node, ox, oy }) =>
+      anchored(node.x, node.y, label(node.key), ox, oy, m, (x, y) => {
+        node.labelX = x;
+        node.labelY = y;
+      }),
+    ),
+  ];
+  if (boxes.length) relax(boxes, m, obstacles);
+}
+
+function anchored(
+  x: number,
+  y: number,
+  key: string,
+  cx: number,
+  cy: number,
+  m: LabelMetrics,
+  commit: (x: number, y: number) => void,
+): LabelBox {
+  const dx = x - cx;
+  const dy = y - cy;
+  const len = Math.hypot(dx, dy) || 1;
+  const ax = x + (dx / len) * m.gap;
+  const ay = y + (dy / len) * m.gap;
+  return { x: ax, y: ay, ax, ay, key, commit };
 }
 
 /**
@@ -190,62 +297,181 @@ function placeLabels(
   cx: number,
   cy: number,
   m: LabelMetrics,
+  text?: (key: string) => string,
+  obstacles: Obstacle[] = [],
 ): void {
   const nodes = themes.flatMap((t) => t.verses);
   if (!nodes.length) return;
 
-  type L = { x: number; y: number; ax: number; ay: number; node: VerseNode };
-  const labels: L[] = nodes.map((node) => {
-    const dx = node.x - cx;
-    const dy = node.y - cy;
-    const len = Math.hypot(dx, dy) || 1;
-    const ax = node.x + (dx / len) * m.gap;
-    const ay = node.y + (dy / len) * m.gap;
-    return { x: ax, y: ay, ax, ay, node };
+  const label = (key: string) => (text ? text(key) : key);
+  const boxes: LabelBox[] = nodes.map((node) =>
+    anchored(node.x, node.y, label(node.verse.key), cx, cy, m, (x, y) => {
+      node.labelX = x;
+      node.labelY = y;
+      // The separation pass reasons about boxes centred on (x, y), so the
+      // text must be centred there too - any other anchor shifts the
+      // rendered box off the rectangle that was de-overlapped.
+      node.labelAnchor = "middle";
+    }),
+  );
+  relax(boxes, m, obstacles);
+}
+
+/**
+ * Settle a set of labels: separate them, keep them inside the silhouette,
+ * and write the result back.
+ *
+ * Separating and clamping fight each other - pushing a label apart can send
+ * it out of the head, and pulling it back in can re-overlap it - so they run
+ * alternately rather than one undoing the other. There is no force
+ * simulation: the exact rectangle pass is deterministic and the anchors
+ * already encode where each label wants to sit.
+ */
+function relax(
+  labels: LabelBox[],
+  m: LabelMetrics,
+  obstacles: Obstacle[] = [],
+): void {
+  const contain = (l: LabelBox) => {
+    const halfW = widthOf(l.key, m) / 2 + LABEL_PAD;
+    const halfH = m.height / 2 + LABEL_PAD;
+    // clamp where the text is actually painted, then convert back
+    const c = clampBoxIntoBrain(l.x + m.offsetX, l.y + m.offsetY, halfW, halfH);
+    return { x: c.x - m.offsetX, y: c.y - m.offsetY };
+  };
+
+  // Three forces take turns: keep labels apart, keep them off the neurons,
+  // keep them inside the head. Each can undo another, so they alternate
+  // until the whole set stops moving.
+  for (let round = 0; round < 40; round++) {
+    const before = labels.map((l) => `${l.x.toFixed(2)},${l.y.toFixed(2)}`).join("|");
+    separateRects(labels, m);
+    clearObstacles(labels, m, obstacles);
+    for (const l of labels) {
+      const p = contain(l);
+      l.x = p.x;
+      l.y = p.y;
+    }
+    const after = labels.map((l) => `${l.x.toFixed(2)},${l.y.toFixed(2)}`).join("|");
+    if (before === after) break;
+  }
+
+  escapeStragglers(labels, m, obstacles, contain);
+
+  // Finish by clearing the neurons and then containing: a label printed over
+  // a neuron, or outside the head, reads as a bug, while the last fraction of
+  // a pixel of separation does not.
+  clearObstacles(labels, m, obstacles);
+  for (const l of labels) {
+    const p = contain(l);
+    l.x = p.x;
+    l.y = p.y;
+    l.commit(l.x, l.y);
+  }
+}
+
+/**
+ * Last resort for a label the alternating passes cannot settle.
+ *
+ * Containment and obstacle-clearing can deadlock: pushing a label off a
+ * neuron sends it out of the head, and pulling it back in puts it on the
+ * neuron again. For those few, search a ring of candidate offsets around the
+ * anchor and take the first that is inside, clear of every neuron, and clear
+ * of every other label. Deterministic, so the map never changes between
+ * renders.
+ */
+function escapeStragglers(
+  labels: LabelBox[],
+  m: LabelMetrics,
+  obstacles: Obstacle[],
+  contain: (l: LabelBox) => { x: number; y: number },
+): void {
+  if (!obstacles.length) return;
+
+  const halfOf = (l: LabelBox) => ({
+    w: widthOf(l.key, m) / 2 + LABEL_PAD,
+    h: m.height / 2 + LABEL_PAD,
   });
 
-  // No force simulation here: the exact rectangle pass below resolves
-  // overlaps deterministically, and the anchors already encode where each
-  // label wants to be. Running a 200-tick sim first only burned main-thread
-  // time before first paint.
-  // Separating and clamping fight each other: pushing a label apart can send
-  // it out of the silhouette, and pulling it back in can re-overlap it. Run
-  // them alternately so they settle together rather than one undoing the
-  // other. The pad keeps the label's whole box inside, not just its centre.
-  for (let round = 0; round < 20; round++) {
-    separateRects(labels, m);
-    let moved = false;
-    for (const l of labels) {
-      const halfW = (l.node.verse.key.length * m.charWidth) / 2 + LABEL_PAD;
-      const halfH = m.height / 2 + LABEL_PAD;
-      // clamp where the text is actually painted, then convert back
-      const c = clampBoxIntoBrain(l.x + m.offsetX, l.y + m.offsetY, halfW, halfH);
-      const nx = c.x - m.offsetX;
-      const ny = c.y - m.offsetY;
-      if (nx !== l.x || ny !== l.y) moved = true;
-      l.x = nx;
-      l.y = ny;
+  const hitsNeuron = (l: LabelBox, x: number, y: number) => {
+    const { w, h } = halfOf(l);
+    const bx = x + m.offsetX;
+    const by = y + m.offsetY;
+    return obstacles.some((o) => {
+      const nx = Math.max(bx - w, Math.min(o.x, bx + w));
+      const ny = Math.max(by - h, Math.min(o.y, by + h));
+      return Math.hypot(nx - o.x, ny - o.y) < o.r;
+    });
+  };
+
+  const hitsLabel = (l: LabelBox, x: number, y: number) => {
+    const a = halfOf(l);
+    return labels.some((other) => {
+      if (other === l) return false;
+      const b = halfOf(other);
+      return (
+        Math.abs(x - other.x) < a.w + b.w && Math.abs(y - other.y) < a.h + b.h
+      );
+    });
+  };
+
+  for (const l of labels) {
+    if (!hitsNeuron(l, l.x, l.y)) continue;
+    for (const radius of [18, 28, 40, 54, 70, 90, 115, 145, 180]) {
+      let placed = false;
+      for (let k = 0; k < 24; k++) {
+        const angle = (k / 24) * Math.PI * 2;
+        const cx = l.ax + Math.cos(angle) * radius;
+        const cy = l.ay + Math.sin(angle) * radius;
+        const inside = contain({ ...l, x: cx, y: cy });
+        if (inside.x !== cx || inside.y !== cy) continue; // would leave the head
+        if (hitsNeuron(l, cx, cy) || hitsLabel(l, cx, cy)) continue;
+        l.x = cx;
+        l.y = cy;
+        placed = true;
+        break;
+      }
+      if (placed) break;
     }
-    if (!moved) break;
   }
+}
 
-  // End on containment: a label that pokes out of the head looks broken,
-  // whereas the last fraction of a pixel of separation does not.
+/**
+ * Push labels off the neurons they would otherwise cover.
+ *
+ * The collision pass only knows about other labels, so without this a label
+ * can settle neatly between its neighbours and still sit on top of a theme
+ * circle.
+ */
+function clearObstacles(
+  labels: LabelBox[],
+  m: LabelMetrics,
+  obstacles: Obstacle[],
+): void {
+  if (!obstacles.length) return;
   for (const l of labels) {
-    const halfW = (l.node.verse.key.length * m.charWidth) / 2 + LABEL_PAD;
+    const halfW = widthOf(l.key, m) / 2 + LABEL_PAD;
     const halfH = m.height / 2 + LABEL_PAD;
-    const c = clampBoxIntoBrain(l.x + m.offsetX, l.y + m.offsetY, halfW, halfH);
-    l.x = c.x - m.offsetX;
-    l.y = c.y - m.offsetY;
-  }
-
-  for (const l of labels) {
-    l.node.labelX = l.x;
-    l.node.labelY = l.y;
-    // The separation pass reasons about boxes centred on (x, y), so the text
-    // must be centred there too - any other anchor shifts the rendered box
-    // off the rectangle that was de-overlapped.
-    l.node.labelAnchor = "middle";
+    // the painted box, not the anchor: SVG text is not centred on its (x, y)
+    const bx = l.x + m.offsetX;
+    const by = l.y + m.offsetY;
+    for (const o of obstacles) {
+      // nearest point on the label box to the neuron's centre
+      const nx = Math.max(bx - halfW, Math.min(o.x, bx + halfW));
+      const ny = Math.max(by - halfH, Math.min(o.y, by + halfH));
+      const dx = nx - o.x;
+      const dy = ny - o.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist >= o.r) continue;
+      const push = o.r - dist + 0.5;
+      if (dist < 0.001) {
+        // centre-on-centre: shove it straight out sideways
+        l.x += bx >= o.x ? push + halfW : -(push + halfW);
+        continue;
+      }
+      l.x += (dx / dist) * push;
+      l.y += (dy / dist) * push;
+    }
   }
 }
 
@@ -255,12 +481,9 @@ function placeLabels(
  * overlapping pairs apart along their smallest separating axis until none
  * overlap (or the iteration budget runs out).
  */
-function separateRects(
-  labels: { x: number; y: number; node: VerseNode }[],
-  m: LabelMetrics,
-): void {
+function separateRects(labels: LabelBox[], m: LabelMetrics): void {
   const half = labels.map((l) => ({
-    w: (l.node.verse.key.length * m.charWidth) / 2 + LABEL_PAD,
+    w: widthOf(l.key, m) / 2 + LABEL_PAD,
     h: m.height / 2 + LABEL_PAD,
   }));
 

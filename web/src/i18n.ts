@@ -47,6 +47,35 @@ export const UI = {
   cannotShow: (root: string, detail: string) =>
     `تعذّر عرض ${root}: ${detail}`,
 
+  // revelation timeline
+  timelineTitle: "ترتيب النزول",
+  timelineAria: "شريط ترتيب النزول، من 1 إلى 114",
+  play: "تشغيل",
+  pause: "إيقاف",
+  stepForward: "خطوة إلى الأمام",
+  reset: "إعادة",
+  showAll: "الكل",
+  meccan: "مكية",
+  medinan: "مدنية",
+  revealedCount: (meccan: number, medinan: number) =>
+    `مكية: ${meccan} · مدنية: ${medinan}`,
+  atSura: (order: number, name: string) => `${order}/114 · ${name}`,
+  timelineNote:
+    "الترتيب على مستوى السور، وفق ترتيب النزول في المصحف المصري كما ينشره" +
+    " مشروع تنزيل. وقد اختلف العلماء في تفاصيله، ولا يُقصد به ترتيب الآيات.",
+
+  // compare mode
+  compareWith: "قارن بجذر آخر…",
+  compareEyebrow: "مقارنة",
+  compareTitle: (a: string, b: string) => `${a} · ${b}`,
+  sharedVersesCount: (n: number) => `الآيات التي تجمع الجذرين (${n})`,
+  noShared: "لا توجد آية تجمع الجذرين.",
+  occurrencesOf: (root: string) => `مواضع ${root}`,
+  versesOf: (root: string) => `آيات ${root}`,
+  compareAria: (a: string, b: string) => `مقارنة بين الجذرين ${a} و${b}`,
+  sharedVerseLabel: (key: string) => `آية مشتركة ${key}`,
+  exitCompare: "إنهاء المقارنة",
+
   // accessibility
   mapLabel: (root: string) => `الخريطة الذهنية للجذر ${root}`,
   verseLabel: (key: string) => `الآية ${key}`,

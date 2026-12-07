@@ -9,8 +9,10 @@ import {
   HEMISPHERE_RIGHT,
 } from "./brain";
 import { UI } from "./i18n";
+import { compareLayout, type CompareLayout, type SharedNode } from "./compare-layout";
 import { layout, type LayoutOptions, synapse, type Layout, type ThemeNode, type VerseNode } from "./layout";
-import type { RootMap } from "./types";
+import type { RootMap, SuraMeta } from "./types";
+import { FULL_TIMELINE, type TimelineState } from "./timeline";
 
 type SVG = Selection<SVGSVGElement, unknown, null, undefined>;
 type G = Selection<SVGGElement, unknown, null, undefined>;
@@ -19,6 +21,8 @@ export interface MapCallbacks {
   onVerse(node: VerseNode): void;
   onTheme(node: ThemeNode): void;
   onRoot(root: RootMap): void;
+  /** A shared verse in the fissure was activated (compare mode). */
+  onShared?(key: string): void;
 }
 
 /** Root letters are shown spaced out, the way the corpus writes a root. */
@@ -35,6 +39,9 @@ export class NeuralMap {
   /** The layout currently on screen, so a route can address its nodes. */
   private current: Layout | null = null;
   private lastRoot: RootMap | null = null;
+  /** sura index -> its metadata, for the revelation timeline. */
+  private suras = new Map<number, SuraMeta>();
+  private reveal: TimelineState = { ...FULL_TIMELINE };
   /** Theme pinned by the URL; hovering is temporary, this persists. */
   private selected: string | null = null;
 
@@ -109,7 +116,11 @@ export class NeuralMap {
 
   render(root: RootMap, opts: LayoutOptions = {}): void {
     this.lastRoot = root;
-    const l = layout(root, { ...opts, labelMetrics: this.measureLabel() });
+    const l = layout(root, {
+      ...opts,
+      labelMetrics: this.measureLabel(),
+      labelText: (key) => this.verseLabel(key),
+    });
     this.current = l;
     this.selected = null;
     this.svg.attr("aria-label", UI.mapLabel(root.root));
@@ -122,6 +133,7 @@ export class NeuralMap {
     this.drawThemes(l);
     this.drawNucleus(l);
     this.startSignals();
+    this.applyReveal(this.reveal);
   }
 
   private drawThemeSynapses(l: Layout): void {
@@ -180,7 +192,7 @@ export class NeuralMap {
       .attr("x", (d) => d.labelX - d.x)
       .attr("y", (d) => d.labelY - d.y)
       .attr("text-anchor", (d) => d.labelAnchor)
-      .text((d) => d.verse.key);
+      .text((d) => this.verseLabel(d.verse.key));
   }
 
   private drawThemes(l: Layout): void {
@@ -243,7 +255,13 @@ export class NeuralMap {
    * actually draws rather than a formula.
    */
   private measureLabel():
-    | { charWidth: number; height: number; offsetX: number; offsetY: number }
+    | {
+        charWidth: number;
+        height: number;
+        offsetX: number;
+        offsetY: number;
+        measure?: (text: string) => number;
+      }
     | undefined {
     const svg = this.svg.node();
     if (!svg) return undefined;
@@ -263,9 +281,11 @@ export class NeuralMap {
     probe.textContent = sample;
     svg.append(probe);
     const box = probe.getBBox();
+    const font = labelFont(probe);
     probe.remove();
     if (!box.width || !box.height) return undefined;
     return {
+      measure: textMeasurer(font),
       charWidth: box.width / sample.length,
       height: box.height,
       // SVG text is not centred on its (x, y): the painted box sits a few
@@ -276,12 +296,217 @@ export class NeuralMap {
     };
   }
 
+  setSuras(suras: SuraMeta[]): void {
+    this.suras = new Map(suras.map((s) => [s.index, s]));
+  }
+
+  /**
+   * How a verse reads on the map: the sura's Arabic name and the aya number,
+   * e.g. "الزخرف 37" rather than "43:37". The name comes from Tanzil's
+   * metadata file, never from anything written here. Falls back to the plain
+   * key before the metadata has loaded.
+   */
+  verseLabel(key: string): string {
+    const [sura, aya] = key.split(":");
+    const meta = this.suras.get(Number(sura));
+    return meta ? `${meta.name} ${aya}` : key;
+  }
+
+  /** Is this verse revealed at the current point on the timeline? */
+  private isRevealed(key: string): boolean {
+    const sura = this.suras.get(Number(key.split(":")[0]));
+    if (!sura) return true; // no metadata loaded: show everything
+    if (this.reveal.filter !== "all" && sura.type !== this.reveal.filter) {
+      return false;
+    }
+    return sura.order <= this.reveal.order;
+  }
+
+  /**
+   * Apply a timeline position: verse neurons fade in as their sura is
+   * reached, and each synapse thickens with the share of that theme's verses
+   * revealed so far. Nothing is re-laid-out, so positions never jump.
+   */
+  applyReveal(state: TimelineState): void {
+    this.reveal = { ...state };
+    const svg = this.svg.node();
+    if (!svg || !this.current) return;
+
+    for (const el of svg.querySelectorAll<SVGElement>("g.verse-node")) {
+      const id = el.getAttribute("data-verse") ?? "";
+      const key = id.split("|")[1] ?? "";
+      el.classList.toggle("unrevealed", !this.isRevealed(key));
+    }
+
+    for (const theme of this.current.themes) {
+      const all = theme.theme.verses;
+      const shown = all.filter((v) => this.isRevealed(v.key)).length;
+      const share = all.length ? shown / all.length : 0;
+
+      const node = svg.querySelector<SVGElement>(
+        `g.theme-node[data-theme="${cssEscape(theme.id)}"]`,
+      );
+      node?.classList.toggle("unrevealed", shown === 0);
+
+      for (const path of svg.querySelectorAll<SVGPathElement>(
+        `path.synapse-theme[data-theme="${cssEscape(theme.id)}"]`,
+      )) {
+        // 1.2 at nothing revealed, 7 at everything
+        path.style.strokeWidth = `${1.2 + 5.8 * share}`;
+        path.classList.toggle("unrevealed", shown === 0);
+      }
+      for (const path of svg.querySelectorAll<SVGPathElement>(
+        `path.synapse-verse[data-theme="${cssEscape(theme.id)}"]`,
+      )) {
+        const key = path.getAttribute("data-verse")?.split("|")[1] ?? "";
+        path.classList.toggle("unrevealed", !this.isRevealed(key));
+      }
+    }
+  }
+
+  /** How many of a root's verses are revealed, split by sura type. */
+  countRevealed(verseKeys: string[]): { meccan: number; medinan: number } {
+    let meccan = 0;
+    let medinan = 0;
+    for (const key of verseKeys) {
+      if (!this.isRevealed(key)) continue;
+      const sura = this.suras.get(Number(key.split(":")[0]));
+      if (sura?.type === "Meccan") meccan++;
+      else if (sura?.type === "Medinan") medinan++;
+    }
+    return { meccan, medinan };
+  }
+
   /** Re-lay-out the current map, e.g. after crossing a breakpoint. */
   relayout(opts: LayoutOptions): void {
     if (!this.lastRoot) return;
     const keep = this.selected;
     this.render(this.lastRoot, opts);
     if (keep) this.selectTheme(keep);
+  }
+
+  /**
+   * Draw two roots, one per hemisphere, with the verses they share running
+   * down the fissure between them.
+   */
+  renderCompare(a: RootMap, b: RootMap, opts: LayoutOptions = {}): CompareLayout {
+    this.lastRoot = null;
+    this.current = null;
+    this.selected = null;
+    const l = compareLayout(a, b, {
+      ...opts,
+      labelMetrics: this.measureLabel(),
+      labelText: (key) => this.verseLabel(key),
+    });
+
+    this.svg.attr("aria-label", UI.compareAria(a.root, b.root));
+    this.content.selectAll("*").remove();
+    this.signals.selectAll("*").remove();
+
+    for (const side of [l.a, l.b]) {
+      const g = this.content.append("g").attr("class", "cmp-side");
+
+      g.selectAll("path.synapse-theme")
+        .data(side.themes)
+        .join("path")
+        .attr("class", "synapse synapse-theme")
+        .attr("data-theme", (d) => d.id)
+        .attr("d", (d) => synapse(side.cx, side.cy, d.x, d.y, 0.08));
+
+      const edges = side.themes.flatMap((t) => t.verses.map((v) => ({ t, v })));
+      g.selectAll("path.synapse-verse")
+        .data(edges)
+        .join("path")
+        .attr("class", "synapse synapse-verse")
+        .attr("data-theme", (d) => d.t.id)
+        .attr("data-verse", (d) => d.v.id)
+        .attr("d", (d) => synapse(d.t.x, d.t.y, d.v.x, d.v.y, 0.2));
+
+      const verses = g
+        .selectAll("g.verse-node")
+        .data(side.themes.flatMap((t) => t.verses))
+        .join("g")
+        .attr("class", "verse-node")
+        .attr("data-verse", (d) => d.id)
+        .attr("transform", (d) => `translate(${d.x},${d.y})`)
+        .attr("tabindex", 0)
+        .attr("role", "button")
+        .attr("aria-label", (d) => UI.verseLabel(d.verse.key))
+        .on("click", (_e, d) => this.cb.onVerse(d));
+      verses.append("circle").attr("class", "verse-halo").attr("r", 11);
+      verses.append("circle").attr("class", "verse-core").attr("r", 7);
+      // no caption: see the note in compare-layout.ts. The accessible name
+      // above still carries the reference, and the panel lists them all.
+
+      const themes = g
+        .selectAll("g.theme-node")
+        .data(side.themes)
+        .join("g")
+        .attr("class", "theme-node")
+        .attr("data-theme", (d) => d.id)
+        .attr("transform", (d) => `translate(${d.x},${d.y})`)
+        .attr("tabindex", 0)
+        .attr("role", "button")
+        .attr("aria-label", (d) => UI.themeLabel(d.theme.root))
+        .on("click", (_e, d) => this.cb.onTheme(d));
+      themes.append("circle").attr("class", "theme-aura").attr("r", 34);
+      themes.append("circle").attr("class", "theme-ring").attr("r", 26);
+      themes.append("circle").attr("class", "theme-core").attr("r", 22);
+      themes
+        .append("text")
+        .attr("class", "theme-label")
+        .attr("dy", "0.34em")
+        .text((d) => d.theme.root);
+
+      // nucleus for this side
+      const nuc = g
+        .append("g")
+        .attr("class", `nucleus cmp-nucleus cmp-${side.side === -1 ? "a" : "b"}`)
+        .attr("transform", `translate(${side.cx},${side.cy})`)
+        .attr("tabindex", 0)
+        .attr("role", "button")
+        .attr("aria-label", UI.rootLabel(spacedRoot(side.root.root)))
+        .on("click", () => this.cb.onRoot(side.root));
+      nuc.append("circle").attr("class", "nucleus-breath").attr("r", 66);
+      nuc.append("circle").attr("class", "nucleus-core").attr("r", 52);
+      nuc
+        .append("text")
+        .attr("class", "nucleus-label cmp-nucleus-label")
+        .attr("dy", "0.34em")
+        .text(spacedRoot(side.root.root));
+    }
+
+    // the shared verses, down the fissure
+    const sharedG = this.content.append("g").attr("class", "shared-layer");
+    const nodes = sharedG
+      .selectAll("g.shared-node")
+      .data(l.shared)
+      .join("g")
+      .attr("class", "shared-node")
+      .attr("data-shared", (d: SharedNode) => d.key)
+      .attr("transform", (d: SharedNode) => `translate(${d.x},${d.y})`)
+      .attr("tabindex", 0)
+      .attr("role", "button")
+      .attr("aria-label", (d: SharedNode) => UI.sharedVerseLabel(d.key))
+      .on("click", (_e, d: SharedNode) => this.cb.onShared?.(d.key))
+      .on("keydown", (e: KeyboardEvent, d: SharedNode) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          this.cb.onShared?.(d.key);
+        }
+      });
+    nodes.append("circle").attr("class", "shared-halo").attr("r", 18);
+    nodes.append("circle").attr("class", "shared-core").attr("r", 11);
+    nodes
+      .append("text")
+      .attr("class", "verse-label shared-label")
+      .attr("x", (d: SharedNode) => d.labelX - d.x)
+      .attr("y", (d: SharedNode) => d.labelY - d.y)
+      .attr("text-anchor", "middle")
+      .text((d: SharedNode) => this.verseLabel(d.key));
+
+    this.startSignals();
+    return l;
   }
 
   /** The root whose map is on screen, if any. */
@@ -410,4 +635,42 @@ export class NeuralMap {
     cancelAnimationFrame(this.frame);
     document.removeEventListener("visibilitychange", this.onVisibility);
   }
+}
+
+
+/** CSS.escape with a fallback, for attribute selectors built from roots. */
+function cssEscape(value: string): string {
+  return typeof CSS !== "undefined" && CSS.escape
+    ? CSS.escape(value)
+    : value.replace(/["\\]/g, "\\$&");
+}
+
+
+/** The font shorthand actually applied to a label, for canvas measurement. */
+function labelFont(el: SVGTextElement): string {
+  const cs = getComputedStyle(el);
+  return `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+}
+
+/**
+ * Exact text width in viewBox units.
+ *
+ * SVG font sizes are in user units, and a 2D canvas measures in the same
+ * units for the same font shorthand, so widths transfer directly. This
+ * replaced a per-character estimate, which was never right for Arabic.
+ */
+function textMeasurer(font: string): (text: string) => number {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return (t) => t.length * 6;
+  ctx.font = font;
+  const cache = new Map<string, number>();
+  return (text: string) => {
+    let w = cache.get(text);
+    if (w === undefined) {
+      w = ctx.measureText(text).width;
+      cache.set(text, w);
+    }
+    return w;
+  };
 }

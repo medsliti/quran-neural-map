@@ -11,7 +11,11 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT_DIR / "data" / "raw"
 TANZIL_FILE = RAW_DIR / "quran-uthmani.txt"
 MORPHOLOGY_FILE = RAW_DIR / "quranic-corpus-morphology-0.4.txt"
+METADATA_FILE = RAW_DIR / "quran-data.xml"
 OUTPUT_DIR = ROOT_DIR / "web" / "public" / "roots"
+#: One shard of verse text per sura, for views that need an arbitrary
+#: verse (compare mode) rather than one attached to a theme.
+VERSES_DIR = ROOT_DIR / "web" / "public" / "verses"
 
 # --- neural map parameters ----------------------------------------------
 #: A root needs at least this many distinct verses to get a map of its own.

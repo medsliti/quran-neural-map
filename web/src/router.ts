@@ -16,9 +16,11 @@
 export interface Route {
   root: string | null;
   theme: string | null;
+  /** Compare mode: the second root. Set only on #/compare/<a>/<b>. */
+  compare: string | null;
 }
 
-export const EMPTY_ROUTE: Route = { root: null, theme: null };
+export const EMPTY_ROUTE: Route = { root: null, theme: null, compare: null };
 
 /** Parse a location hash into a route. Unknown shapes give an empty route. */
 export function parseHash(hash: string): Route {
@@ -27,17 +29,23 @@ export function parseHash(hash: string): Route {
 
   const parts = raw.split("/").filter(Boolean).map(decodeOne);
 
+  // compare: compare/<a>/<b>
+  if (parts[0] === "compare" && parts[1] && parts[2]) {
+    return { root: parts[1], theme: null, compare: parts[2] };
+  }
+
   // canonical form: root/<root>[/theme/<theme>]
   if (parts[0] === "root" && parts[1]) {
     return {
       root: parts[1],
       theme: parts[2] === "theme" && parts[3] ? parts[3] : null,
+      compare: null,
     };
   }
 
   // tolerated legacy form: #/<root>, from links shared before the change
   if (parts.length === 1 && parts[0]) {
-    return { root: parts[0], theme: null };
+    return { root: parts[0], theme: null, compare: null };
   }
 
   return { ...EMPTY_ROUTE };
@@ -52,9 +60,21 @@ function decodeOne(part: string): string {
   }
 }
 
+/** Fill in the fields a caller left out. */
+function complete(route: Partial<Route>): Route {
+  return { ...EMPTY_ROUTE, ...route };
+}
+
 /** Build the hash for a route. */
-export function formatHash(route: Route): string {
+export function formatHash(partial: Partial<Route>): string {
+  const route = complete(partial);
   if (!route.root) return "#/";
+  if (route.compare) {
+    return (
+      `#/compare/${encodeURIComponent(route.root)}` +
+      `/${encodeURIComponent(route.compare)}`
+    );
+  }
   const base = `#/root/${encodeURIComponent(route.root)}`;
   return route.theme
     ? `${base}/theme/${encodeURIComponent(route.theme)}`
@@ -62,7 +82,7 @@ export function formatHash(route: Route): string {
 }
 
 export function sameRoute(a: Route, b: Route): boolean {
-  return a.root === b.root && a.theme === b.theme;
+  return a.root === b.root && a.theme === b.theme && a.compare === b.compare;
 }
 
 /**
@@ -70,7 +90,7 @@ export function sameRoute(a: Route, b: Route): boolean {
  * used when canonicalising a legacy URL, so Back does not bounce the user
  * between the old and new spelling of the same view.
  */
-export function go(route: Route, { replace = false } = {}): void {
+export function go(route: Partial<Route>, { replace = false } = {}): void {
   const hash = formatHash(route);
   if (hash === window.location.hash) return;
   if (replace) {

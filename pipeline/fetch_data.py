@@ -38,6 +38,10 @@ TANZIL_URL = (
 )
 TANZIL_PAGE = "https://tanzil.net/download/"
 
+#: Sura metadata: revelation order and Meccan/Medinan. Published by Tanzil
+#: under CC-BY, which is more permissive than the Quran text's licence.
+METADATA_URL = "https://tanzil.net/res/text/metadata/quran-data.xml"
+
 CORPUS_PAGE = "https://corpus.quran.com/download/"
 CORPUS_FORM = "https://corpus.quran.com/download/default.jsp"
 #: Mirrors that serve the file without the e-mail gate, tried in order.
@@ -180,6 +184,22 @@ def _submit_gate(email: str) -> str | None:
     return None
 
 
+def fetch_metadata(dest: Path, force: bool) -> str:
+    """Sura metadata: revelation order and Meccan/Medinan type."""
+    if dest.exists() and not force:
+        return f"skip   {dest.name} (already present)"
+
+    text = _get(METADATA_URL).decode("utf-8-sig")
+    if text.count("<sura ") != 114:
+        raise FetchError(
+            f"{METADATA_URL} did not return 114 sura entries "
+            f"(got {text.count('<sura ')})"
+        )
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(text, encoding="utf-8", newline="\n")
+    return f"wrote  {dest.name} (114 suras, {len(text):,} bytes)"
+
+
 def fetch_corpus(dest: Path, force: bool, email: str | None = None) -> str:
     if dest.exists() and not force:
         return f"skip   {dest.name} (already present)"
@@ -212,6 +232,7 @@ Licence notices (also shown in the app footer and the README):
   * Quran text (C) Tanzil project, https://tanzil.net - free for
     non-commercial use, and the text must not be modified.
   * Morphology (C) Kais Dukes, https://corpus.quran.com - GNU GPL.
+  * Sura metadata (C) Tanzil.info - CC-BY.
 """.strip()
 
 
@@ -229,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--only",
-        choices=["tanzil", "corpus"],
+        choices=["tanzil", "corpus", "metadata"],
         help="fetch just one of the two files",
     )
     args = ap.parse_args(argv)
@@ -237,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
     jobs: list[tuple[str, object, Path]] = []
     if args.only in (None, "tanzil"):
         jobs.append(("Tanzil Quran text", fetch_tanzil, cfg.TANZIL_FILE))
+    if args.only in (None, "metadata"):
+        jobs.append(("Sura metadata", fetch_metadata, cfg.METADATA_FILE))
     if args.only in (None, "corpus"):
         jobs.append(("Quranic Arabic Corpus", fetch_corpus, cfg.MORPHOLOGY_FILE))
 
@@ -246,6 +269,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if fn is fetch_corpus:
                 print("   " + fetch_corpus(dest, args.force, args.email))
+            elif fn is fetch_metadata:
+                print("   " + fetch_metadata(dest, args.force))
             else:
                 print("   " + fetch_tanzil(dest, args.force))
         except FetchError as exc:

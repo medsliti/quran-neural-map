@@ -41,6 +41,51 @@ export function loadIndex(): Promise<RootIndex> {
   return indexPromise;
 }
 
+const shardCache = new Map<number, Promise<Record<string, string>>>();
+
+/** One sura's verse text, from the shard the pipeline wrote. */
+function loadSura(sura: number): Promise<Record<string, string>> {
+  const cached = shardCache.get(sura);
+  if (cached) return cached;
+  const pending = getJSON<Record<string, string>>(
+    `${BASE}/verses/${sura}.json`,
+    `The text of sura ${sura}`,
+  ).catch((err) => {
+    shardCache.delete(sura);
+    throw err;
+  });
+  shardCache.set(sura, pending);
+  return pending;
+}
+
+/**
+ * Verse text for arbitrary keys, fetched a sura at a time.
+ *
+ * A verse shared by two roots is not necessarily attached to a theme in
+ * either root's file, so compare mode reads it from the shards. A missing
+ * verse throws rather than resolving to a placeholder.
+ */
+export async function loadVerseTexts(
+  keys: string[],
+): Promise<Map<string, string>> {
+  const suras = [...new Set(keys.map((k) => Number(k.split(":")[0])))];
+  const shards = new Map<number, Record<string, string>>();
+  await Promise.all(
+    suras.map(async (s) => shards.set(s, await loadSura(s))),
+  );
+
+  const out = new Map<string, string>();
+  for (const key of keys) {
+    const [sura, aya] = key.split(":");
+    const text = shards.get(Number(sura))?.[aya ?? ""];
+    if (text === undefined) {
+      throw new DataError(`Verse ${key} is missing from the verse shards.`);
+    }
+    out.set(key, text);
+  }
+  return out;
+}
+
 export function loadRoot(root: string): Promise<RootMap> {
   const cached = mapCache.get(root);
   if (cached) return cached;

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import config as cfg
 from .buckwalter import to_arabic
+from .metadata import as_payload, load_metadata
 from .morphology import Corpus, load_corpus
 from .neural_map import build_root_map
 from .tanzil import MissingDataError, Quran, load_quran
@@ -24,6 +25,12 @@ ATTRIBUTION = {
         "licence": "Tanzil licence - free for non-commercial use, text unmodified.",
         "notice": "Quran text copyright (C) Tanzil project, https://tanzil.net",
     },
+    "metadata": {
+        "name": "Tanzil sura metadata (revelation order, Meccan/Medinan)",
+        "url": "https://tanzil.net",
+        "licence": "CC-BY",
+        "notice": "Sura metadata copyright (C) Tanzil.info, CC-BY",
+    },
     "morphology": {
         "name": "Quranic Arabic Corpus, morphology v0.4",
         "url": "https://corpus.quran.com",
@@ -31,6 +38,31 @@ ATTRIBUTION = {
         "notice": "Morphology copyright (C) Kais Dukes, https://corpus.quran.com",
     },
 }
+
+
+def write_verse_shards(quran: Quran, out_dir: Path, clean: bool = True) -> int:
+    """One JSON per sura: {aya: text}, copied verbatim from Tanzil.
+
+    Compare mode needs the text of any verse two roots share, which is not
+    necessarily attached to a theme in either root's file. Sharding by sura
+    keeps each fetch small - the largest is al-Baqara at a few tens of KB -
+    instead of shipping the whole Quran to every visitor.
+    """
+    if clean and out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    by_sura: dict[int, dict[str, str]] = {}
+    for key, text in quran.verses.items():
+        sura, aya = key.split(":")
+        by_sura.setdefault(int(sura), {})[aya] = text
+
+    for sura, verses in by_sura.items():
+        (out_dir / f"{sura}.json").write_text(
+            json.dumps(verses, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+    return len(by_sura)
 
 
 def verify_verses(corpus: Corpus, quran: Quran) -> list[str]:
@@ -59,6 +91,7 @@ def build(
 ) -> dict:
     quran = load_quran(cfg.TANZIL_FILE)
     corpus = load_corpus(cfg.MORPHOLOGY_FILE)
+    suras = load_metadata(cfg.METADATA_FILE)
 
     missing = verify_verses(corpus, quran)
     if missing:
@@ -110,6 +143,8 @@ def build(
         )
         written += 1
 
+    shards = write_verse_shards(quran, cfg.VERSES_DIR, clean=clean)
+
     index.sort(key=lambda e: (-e["occurrences"], e["root"]))
     (out_dir / "index.json").write_text(
         json.dumps(
@@ -119,6 +154,11 @@ def build(
                     "morphology": cfg.MORPHOLOGY_FILE.name,
                 },
                 "attribution": ATTRIBUTION,
+                # Sura-level only: the traditional order of whole suras
+                # (Egyptian standard, as published by Tanzil). Not verse-level
+                # chronology - the UI says so too.
+                "revelationOrder": "sura-level, Egyptian standard (Tanzil)",
+                "suras": as_payload(suras),
                 "verseCount": len(quran),
                 "rootCount": len(index),
                 "roots": index,
@@ -130,6 +170,7 @@ def build(
     )
 
     return {
+        "shards": shards,
         "verses": len(quran),
         "rootsInCorpus": len(corpus.root_occurrences),
         "rootsWritten": written,
@@ -160,7 +201,8 @@ def main(argv: list[str] | None = None) -> int:
 
     print(
         f"{stats['rootsWritten']} root maps written to {stats['outputDir']} "
-        f"({stats['rootsInCorpus']} roots in corpus, {stats['verses']} verses)"
+        f"({stats['rootsInCorpus']} roots in corpus, {stats['verses']} verses, "
+        f"{stats['shards']} verse shards)"
     )
     return 0
 

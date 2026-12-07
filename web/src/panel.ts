@@ -7,6 +7,14 @@ import type { RootMap, Verse } from "./types";
  * the loaded JSON - it is never templated, transformed or re-spelled.
  */
 export class Panel {
+  /** Verse key -> how it reads ("الزخرف 37"); set by the app once the sura
+   *  metadata has loaded. */
+  private label: (key: string) => string = (key) => key;
+
+  setVerseLabeller(fn: (key: string) => string): void {
+    this.label = fn;
+  }
+
   constructor(
     private el: HTMLElement,
     private onClose: () => void = () => {},
@@ -76,8 +84,10 @@ export class Panel {
 
     const cap = document.createElement("figcaption");
     cap.className = "verse-ref";
-    cap.textContent = `${verse.sura}:${verse.aya}`;
+    cap.textContent = this.label(verse.key);
 
+    // the machine-readable key, so lookups never parse the caption
+    fig.dataset.key = verse.key;
     fig.append(p, cap);
     return fig;
   }
@@ -123,6 +133,78 @@ export class Panel {
     h.textContent = UI.versesWithBothRoots(t.verses.length);
     body.append(h);
     for (const verse of t.verses) body.append(this.verseBlock(verse));
+  }
+
+  /**
+   * Compare mode: counts for each root, how many verses they share, and the
+   * shared verses themselves. Verse text comes from the Tanzil shards and is
+   * inserted with textContent, exactly like everywhere else.
+   */
+  showCompare(
+    a: RootMap,
+    b: RootMap,
+    sharedKeys: string[],
+    texts: Map<string, string>,
+  ): void {
+    const body = this.shell(UI.compareEyebrow, UI.compareTitle(a.root, b.root));
+
+    const stats = document.createElement("dl");
+    stats.className = "stats";
+    const rows: [string, string][] = [
+      [UI.occurrencesOf(a.root), String(a.occurrences)],
+      [UI.versesOf(a.root), String(a.verseCount)],
+      [UI.occurrencesOf(b.root), String(b.occurrences)],
+      [UI.versesOf(b.root), String(b.verseCount)],
+      [UI.sharedVerses, String(sharedKeys.length)],
+    ];
+    for (const [k, v] of rows) {
+      const dt = document.createElement("dt");
+      dt.textContent = k;
+      const dd = document.createElement("dd");
+      dd.textContent = v;
+      stats.append(dt, dd);
+    }
+    body.append(stats);
+
+    const h = document.createElement("h3");
+    h.textContent = UI.sharedVersesCount(sharedKeys.length);
+    body.append(h);
+
+    if (!sharedKeys.length) {
+      const none = document.createElement("p");
+      none.className = "panel-note";
+      none.textContent = UI.noShared;
+      body.append(none);
+      return;
+    }
+
+    for (const key of sharedKeys) {
+      const text = texts.get(key);
+      if (text === undefined) continue; // never invent a verse
+      const [sura, aya] = key.split(":");
+      body.append(
+        this.verseBlock({
+          key,
+          sura: Number(sura),
+          aya: Number(aya),
+          text,
+        }),
+      );
+    }
+
+    const note = document.createElement("p");
+    note.className = "panel-note";
+    note.textContent = UI.tanzilNote;
+    body.append(note);
+  }
+
+  /** Scroll a shared verse into view and flash it. */
+  highlightVerse(key: string): void {
+    for (const el of this.el.querySelectorAll<HTMLElement>(".verse")) {
+      const match = el.dataset.key === key;
+      el.classList.toggle("flash", match);
+      if (match) el.scrollIntoView({ block: "center" });
+    }
   }
 
   showRoot(root: RootMap): void {

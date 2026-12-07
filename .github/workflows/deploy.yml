@@ -39,7 +39,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/raw
-          key: raw-data-v1
+          # v2: a third file (quran-data.xml) joined the set. Bumping the
+          # key matters - a v1 hit would skip the fetch and the build would
+          # then fail on the missing metadata.
+          key: raw-data-v2
 
       - name: Fetch raw data
         if: steps.raw-cache.outputs.cache-hit != 'true'

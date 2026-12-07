@@ -1,5 +1,5 @@
 import "./style.css";
-import { DataError, loadIndex, loadRoot } from "./data";
+import { DataError, loadIndex, loadRoot, loadVerseTexts } from "./data";
 import { UI } from "./i18n";
 import { NeuralMap } from "./map";
 import { Panel } from "./panel";
@@ -10,6 +10,7 @@ import {
   type Route,
 } from "./router";
 import { Search } from "./search";
+import { Timeline, type TimelineState } from "./timeline";
 import type { RootIndex, RootMap } from "./types";
 
 const canvas = document.getElementById("canvas") as HTMLElement;
@@ -17,6 +18,11 @@ const statusEl = document.getElementById("status") as HTMLElement;
 const panelEl = document.getElementById("panel") as HTMLElement;
 const input = document.getElementById("search-input") as HTMLInputElement;
 const suggestions = document.getElementById("suggestions") as HTMLUListElement;
+const timelineEl = document.getElementById("timeline") as HTMLElement;
+const compareInput = document.getElementById("compare-input") as HTMLInputElement;
+const compareSuggestions = document.getElementById(
+  "compare-suggestions",
+) as HTMLUListElement;
 
 /** The root whose JSON is on screen, so a theme change need not re-render. */
 let shown: RootMap | null = null;
@@ -24,21 +30,35 @@ let shown: RootMap | null = null;
 /** Phones get a sparser map: six verse neurons per theme is unreadable at
  *  390px wide, where the whole 1000-unit map is scaled to about 0.39. */
 const SMALL = window.matchMedia("(max-width: 700px)");
+/** Compare mode splits the canvas in two, so each side gets far less room:
+ *  two verse neurons per theme instead of six. */
+const compareOpts = () =>
+  SMALL.matches
+    ? { versesDrawn: 1, labelFontSize: 30, verseRadius: 20, sharedDrawn: 5 }
+    : { versesDrawn: 2, labelFontSize: 12.5, verseRadius: 11, sharedDrawn: 9 };
+
 const layoutOpts = () =>
   SMALL.matches
     ? {
-        versesDrawn: 3,
-        labelFontSize: 30,
-        verseGap: 150,
+        versesDrawn: 2,
+        labelFontSize: 28,
+        verseGap: 155,
         stepDegrees: 40,
         verseRadius: 26,
+        themeRadius: 50,
+        nucleusRadius: 112,
       }
     : {
-        versesDrawn: 6,
+        // Labels carry the sura's name now, not "43:37", so they are two to
+        // three times wider: six per theme no longer fit without sitting on
+        // the neurons. The panel still lists every verse.
+        versesDrawn: 4,
         labelFontSize: 12.5,
-        verseGap: 104,
-        stepDegrees: 17,
+        verseGap: 120,
+        stepDegrees: 22,
         verseRadius: 13,
+        themeRadius: 33,
+        nucleusRadius: 70,
       };
 
 const panel = new Panel(panelEl, () => {
@@ -53,9 +73,20 @@ const map = new NeuralMap(canvas, {
   // keeps every view in history, so Back returns to the previous one.
   onTheme: (n) => go({ root: map.renderedRoot(), theme: n.theme.root }),
   onRoot: (r) => go({ root: r.root, theme: null }),
+  onShared: (key) => panel.highlightVerse(key),
 });
 
 type StatusKind = "info" | "error" | "loading" | "";
+
+const timeline = new Timeline(timelineEl, (state) => applyReveal(state));
+
+/** Push a timeline position into the map and refresh the counter. */
+function applyReveal(state: TimelineState): void {
+  map.applyReveal(state);
+  if (!shown) return;
+  const { meccan, medinan } = map.countRevealed(shown.verseKeys);
+  timeline.setCounts(meccan, medinan);
+}
 
 function status(message: string, kind: StatusKind = "info"): void {
   statusEl.replaceChildren();
@@ -111,13 +142,26 @@ function nearestRoots(wanted: string, index: RootIndex) {
 }
 
 const search = new Search(input, suggestions, (root) => {
-  go({ root, theme: null });
+  const current = currentRoute();
+  // typing in the first box while comparing swaps side A, keeping side B
+  go({ root, theme: null, compare: current.compare });
+});
+
+const compareSearch = new Search(compareInput, compareSuggestions, (other) => {
+  const current = currentRoute();
+  if (!current.root || other === current.root) return;
+  go({ root: current.root, compare: other });
 });
 
 function setTitle(route: Route): void {
-  document.title = route.root
-    ? `${route.root}${route.theme ? ` · ${route.theme}` : ""} — ${UI.title}`
-    : UI.title;
+  if (!route.root) {
+    document.title = UI.title;
+    return;
+  }
+  const subject = route.compare
+    ? `${route.root} · ${route.compare}`
+    : `${route.root}${route.theme ? ` · ${route.theme}` : ""}`;
+  document.title = `${subject} — ${UI.title}`;
 }
 
 /** Load and draw a root's map. Returns false if it could not be shown. */
@@ -135,6 +179,7 @@ async function showRoot(root: string): Promise<boolean> {
     }
     map.render(data, layoutOpts());
     shown = data;
+    applyReveal(timeline.current());
     status("");
     return true;
   } catch (err) {
@@ -148,6 +193,26 @@ async function showRoot(root: string): Promise<boolean> {
   }
 }
 
+async function showCompare(a: string, b: string): Promise<void> {
+  status(UI.loading(`${a} · ${b}`), "loading");
+  try {
+    const [left, right] = await Promise.all([loadRoot(a), loadRoot(b)]);
+    const l = map.renderCompare(left, right, compareOpts());
+    shown = null;
+    // Verse text for the shared list comes from the per-sura shards, since a
+    // shared verse need not belong to a theme in either root.
+    const texts = await loadVerseTexts(l.sharedKeys);
+    panel.showCompare(left, right, l.sharedKeys, texts);
+    status("");
+  } catch (err) {
+    panel.hide();
+    status(
+      err instanceof DataError ? err.message : UI.cannotShow(`${a} · ${b}`, String(err)),
+      "error",
+    );
+  }
+}
+
 async function applyRoute(index: RootIndex): Promise<void> {
   const route = currentRoute();
   setTitle(route);
@@ -156,6 +221,21 @@ async function applyRoute(index: RootIndex): Promise<void> {
     status(UI.prompt);
     return;
   }
+
+  if (route.compare) {
+    const left = search.resolve(route.root);
+    const right = search.resolve(route.compare);
+    if (!left || !right) {
+      panel.hide();
+      statusUnknownRoot(left ? route.compare : route.root, index);
+      return;
+    }
+    input.value = left.root;
+    compareInput.value = right.root;
+    await showCompare(left.root, right.root);
+    return;
+  }
+  compareInput.value = "";
 
   const hit = search.resolve(route.root);
   if (!hit) {
@@ -166,7 +246,7 @@ async function applyRoute(index: RootIndex): Promise<void> {
   input.value = hit.root;
 
   // canonicalise a legacy or loosely-spelled URL without adding history
-  const canonical: Route = { root: hit.root, theme: route.theme };
+  const canonical: Route = { root: hit.root, theme: route.theme, compare: null };
   if (formatHash(canonical) !== window.location.hash) {
     go(canonical, { replace: true });
   }
@@ -181,12 +261,12 @@ async function applyRoute(index: RootIndex): Promise<void> {
       return;
     }
     // the root is real but has no such theme: show the root and drop it
-    go({ root: hit.root, theme: null }, { replace: true });
+    go({ root: hit.root, theme: null, compare: null }, { replace: true });
   }
 
   map.selectTheme(null);
   panel.showRoot(shown!);
-  setTitle({ root: hit.root, theme: null });
+  setTitle({ root: hit.root, theme: null, compare: null });
 }
 
 async function boot(): Promise<void> {
@@ -203,6 +283,7 @@ async function boot(): Promise<void> {
           map.render(data, layoutOpts());
           shown = data;
           panel.showRoot(data);
+          applyReveal(timeline.current());
           status("");
         })
         .catch(() => {
@@ -222,6 +303,11 @@ async function boot(): Promise<void> {
   }
   await early;
   search.setEntries(index.roots);
+  compareSearch.setEntries(index.roots);
+  map.setSuras(index.suras);
+  panel.setVerseLabeller((key) => map.verseLabel(key));
+  timeline.setSuras(index.suras);
+  applyReveal(timeline.current());
   window.addEventListener("hashchange", () => void applyRoute(index));
   // crossing the phone breakpoint changes how much the map can show
   SMALL.addEventListener("change", () => map.relayout(layoutOpts()));

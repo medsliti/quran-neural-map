@@ -21,6 +21,12 @@ const VIEWPORTS = [
   { name: "phone  ", width: 390, height: 844 },
 ];
 
+const COMPARE = [
+  ["صبر", "شكر"], // sabr / shukr
+  ["رحم", "غفر"], // rahm / ghfr
+  ["علم", "كتب"], // ilm  / ktb
+];
+
 const ROOTS = {
   Sbr: "\u0635\u0628\u0631",
   Elm: "\u0639\u0644\u0645",
@@ -64,6 +70,30 @@ for (const vp of VIEWPORTS) {
           if (a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h)
             overlaps++;
         }
+
+      // labels must not cover a neuron either
+      const circles = [
+        ...document.querySelectorAll(
+          "circle.theme-core, circle.nucleus-core, circle.verse-core, circle.shared-core",
+        ),
+      ].map((c) => {
+        const g = c.closest("g");
+        const m = g.getAttribute("transform").match(/translate\(([-\d.]+),([-\d.]+)\)/);
+        return { x: +m[1], y: +m[2], r: c.r.baseVal.value };
+      });
+      let onNeuron = 0;
+      const covered = [];
+      for (const l of boxes) {
+        for (const c of circles) {
+          const nx = Math.max(l.x, Math.min(c.x, l.x + l.w));
+          const ny = Math.max(l.y, Math.min(c.y, l.y + l.h));
+          if (Math.hypot(nx - c.x, ny - c.y) < c.r - 0.5) {
+            onNeuron++;
+            if (covered.length < 4) covered.push(l.key);
+            break;
+          }
+        }
+      }
       const inside = (x, y) =>
         ((x - 500) / 444) ** 2 + ((y - 362) / 318) ** 2 <= 1.002;
       const offenders = [];
@@ -92,6 +122,8 @@ for (const vp of VIEWPORTS) {
       });
       return {
         labels: boxes.length,
+        onNeuron,
+        covered,
         overlaps,
         labelCornersOutside: outside,
         offenders,
@@ -99,7 +131,7 @@ for (const vp of VIEWPORTS) {
       };
     });
 
-    if (res.overlaps || res.labelCornersOutside || res.nodesOutside) bad++;
+    if (res.overlaps || res.labelCornersOutside || res.nodesOutside || res.onNeuron) bad++;
     console.log(vp.name, bw.padEnd(4), JSON.stringify(res));
   }
 }

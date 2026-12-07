@@ -151,6 +151,7 @@ from their segments and compares them against Tanzil.
 ```
 #/root/صبر               a root's map
 #/root/صبر/theme/صلو     that map with one theme opened
+#/compare/صبر/شكر        two roots side by side
 ```
 
 Clicks set the hash; a `hashchange` handler renders. Navigation flows one
@@ -161,6 +162,38 @@ spellings of one view.
 
 `node tools/demo/check-routes.mjs` drives all of this in a real browser,
 Back and Forward included.
+
+## Revelation timeline
+
+A slider runs 1 → 114 in revelation order, with play and Meccan/Medinan
+filters. As it advances, verse neurons appear and each synapse thickens with
+the share of that theme's verses revealed. A counter reads
+"مكية: X · مدنية: Y".
+
+The order is **sura-level**: the traditional sequence of whole suras
+(Egyptian standard) as published by Tanzil in `quran-data.xml` (CC-BY).
+Many suras contain verses revealed at other times and scholars differ on
+individual placements, so this is not verse-level chronology — the UI says
+so under the control.
+
+Under `prefers-reduced-motion` the play button becomes a step button and the
+reveal transitions are switched off.
+
+## Compare mode
+
+`#/compare/<a>/<b>` puts one root in each hemisphere with its own theme
+neurons, and the verses containing **both** roots down the central fissure.
+The panel gives each root's counts, how many verses they share, and every
+shared verse in full.
+
+Shared verse text comes from the per-sura shards in `web/public/verses/`,
+because a verse two roots share often belongs to no theme in either root's
+file. Those shards are checked against Tanzil byte-for-byte by the tests.
+
+Only the shared verses are labelled on the canvas: labelling both lobes'
+theme verses as well put about 33 captions among 47 neurons, which can only
+be packed by printing them over the neurons. The dots remain, the references
+stay in the accessible names, and the panel lists them all.
 
 ## Deploying
 
@@ -189,7 +222,9 @@ cd tools/demo && node og-image.mjs       # web/public/og-image.png, 1200x630
 |---|---|
 | `python -m pytest pipeline/tests -q` | the data rules, the scoring, the validation sweep |
 | `python -m pipeline.validate` | the watch-list report; non-zero exit on a mismatch |
-| `node tools/demo/check-labels.mjs` | no verse label overlaps or leaves the silhouette, at desktop/tablet/phone |
+| `node tools/demo/check-labels.mjs` | no verse label overlaps another, covers a neuron, or leaves the silhouette, at desktop/tablet/phone |
+| `node tools/demo/compare-labels.mjs` | the same three guarantees for compare mode, at the same three viewports |
+| `node tools/demo/check-timeline.mjs` | the revelation slider, play, filters and counter |
 | `node tools/demo/check-routes.mjs` | deep links, theme links, Back/Forward, error cases |
 | `node tools/demo/check-a11y.mjs` | lang/dir, landmarks, names on every interactive element, measured contrast |
 | `node tools/demo/lighthouse.mjs` | Lighthouse against the production build (`npm run preview` first) |

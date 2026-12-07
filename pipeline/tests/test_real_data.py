@@ -250,3 +250,30 @@ def test_every_stoplist_entry_matches_a_root(corpus):
     which is exactly how the first version of the list went wrong.
     """
     assert check_stoplist(corpus) == []
+
+
+def test_verse_shards_match_tanzil(quran, tmp_path):
+    """Every verse in every shard must be the Tanzil string, byte for byte.
+
+    Compare mode reads verse text from these shards rather than from a root's
+    own file, so they are held to exactly the same rule as the rest.
+    """
+    import json
+
+    from pipeline.build import write_verse_shards
+
+    count = write_verse_shards(quran, tmp_path / "verses")
+    assert count == 114
+
+    seen = 0
+    for sura in range(1, 115):
+        shard = json.loads(
+            (tmp_path / "verses" / f"{sura}.json").read_text(encoding="utf-8")
+        )
+        for aya, text in shard.items():
+            key = f"{sura}:{aya}"
+            source = quran.text(key)
+            assert text == source, f"{key} differs from Tanzil"
+            assert text.encode("utf-8") == source.encode("utf-8")
+            seen += 1
+    assert seen == len(quran) == 6236

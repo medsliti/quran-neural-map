@@ -453,6 +453,147 @@ html, body {
   overflow: visible;
 }
 
+/* ---------- compare mode ---------- */
+/* Two nuclei, one per hemisphere; smaller than the single-root nucleus so
+   both lobes keep room for their themes. */
+.cmp-nucleus-label { font-size: 30px; }
+.cmp-a .nucleus-core { stroke: var(--amber); }
+.cmp-b .nucleus-core { stroke: #6fae96; }
+.cmp-b .nucleus-breath { fill: rgba(47, 158, 126, 0.1); stroke: rgba(47,158,126,.3); }
+.cmp-b .nucleus-label { fill: #1d5e4a; }
+
+/* The point of the view: verses holding both roots, on the midline. */
+.shared-node { cursor: pointer; }
+.shared-halo { fill: rgba(240, 162, 59, 0.14); }
+.shared-core {
+  fill: #fbe3b4;
+  stroke: var(--amber);
+  stroke-width: 2.2;
+}
+.shared-node:hover .shared-core,
+.shared-node:focus-visible .shared-core { fill: #f8d79a; }
+.shared-node:focus-visible .shared-halo { stroke: var(--amber-ink); stroke-width: 2; }
+.shared-label { fill: var(--amber-ink); font-weight: 600; }
+
+.search-compare { margin-inline-start: 10px; }
+.search-compare input { width: min(220px, 30vw); }
+
+/* flash a shared verse when its neuron is clicked */
+.verse.flash {
+  animation: verse-flash 1.2s ease-out;
+}
+@keyframes verse-flash {
+  from { background: #fdf0d5; border-color: var(--amber); }
+  to { background: #fbfbfd; border-color: var(--line); }
+}
+
+@media (max-width: 700px) {
+  .search-compare { margin-inline-start: 0; width: 100%; }
+  .search-compare input { width: 100%; }
+  .cmp-nucleus-label { font-size: 54px; }
+}
+
+/* ---------- revelation timeline ---------- */
+.timeline {
+  border-top: 1px solid var(--line);
+  background: #fff;
+  padding: 10px 24px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.tl-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+.tl-title { font-size: 12.5px; font-weight: 600; }
+.tl-counter {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-row { display: flex; align-items: center; gap: 12px; }
+
+.tl-play {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--purple-link);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tl-play:hover { background: var(--purple-soft); }
+.tl-play:focus-visible,
+.tl-chip:focus-visible,
+.tl-slider:focus-visible {
+  outline: 2px solid var(--purple-link);
+  outline-offset: 2px;
+}
+
+.tl-slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--purple-link);
+  direction: ltr;
+}
+
+.tl-position {
+  flex: none;
+  min-width: 11ch;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-chips { display: flex; gap: 6px; }
+.tl-chip {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tl-chip[aria-pressed="true"] {
+  background: var(--purple-soft);
+  border-color: #b9afef;
+  color: var(--purple-ink);
+  font-weight: 600;
+}
+
+.tl-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* Nodes and synapses not yet reached on the timeline. Kept in the layout so
+   positions never shift as the slider moves - only their paint changes. */
+.verse-node.unrevealed,
+.theme-node.unrevealed {
+  opacity: 0.07;
+  pointer-events: none;
+}
+.synapse.unrevealed { opacity: 0.06; }
+.verse-node,
+.theme-node,
+.synapse { transition: opacity 0.18s linear; }
+.synapse-theme { transition: opacity 0.18s linear, stroke-width 0.18s linear; }
+
+@media (max-width: 700px) {
+  .timeline { padding: 10px 16px 12px; }
+  .tl-position { min-width: 8ch; font-size: 11.5px; }
+}
+
 /* ---------- footer ---------- */
 .footer {
   padding: 12px 24px 18px;
@@ -537,4 +678,11 @@ html, body {
 
 @media (prefers-reduced-motion: reduce) {
   .nucleus-breath { animation: none; }
+  .spinner { animation: none; }
+  .verse.flash { animation: none; }
+  /* The timeline steps rather than plays; no cross-fades either. */
+  .verse-node,
+  .theme-node,
+  .synapse,
+  .synapse-theme { transition: none; }
 }

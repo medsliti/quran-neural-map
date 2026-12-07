@@ -79,6 +79,18 @@
           <span id="search-hint" class="hint">الجذر · بالعربية أو بحروف بكوالتر</span>
           <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
         </div>
+        <div class="search search-compare" role="search">
+          <input
+            id="compare-input"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            dir="rtl"
+            placeholder="&#1602;&#1575;&#1585;&#1606; &#1576;&#1580;&#1584;&#1585; &#1570;&#1582;&#1585;&#8230;"
+            aria-label="قارن بجذر آخر"
+          />
+          <ul id="compare-suggestions" class="suggestions" role="listbox" hidden></ul>
+        </div>
       </header>
 
       <main class="stage">
@@ -86,6 +98,8 @@
         <div id="status" class="status" role="status"></div>
         <aside id="panel" class="panel" hidden></aside>
       </main>
+
+      <section id="timeline" class="timeline" aria-label="ترتيب النزول"></section>
 
       <footer class="footer">
         <p>
