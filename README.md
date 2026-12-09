@@ -264,6 +264,29 @@ cd tools/demo && node og-image.mjs       # web/public/og-image.png, 1200x630
 | `node tools/demo/check-a11y.mjs` | lang/dir, landmarks, names on every interactive element, measured contrast |
 | `node tools/demo/lighthouse.mjs` | Lighthouse against the production build (`npm run preview` first) |
 
+## The NLP explainer GIF
+
+`tools/demo/make_quran_nlp_gif.py` renders `docs/quran_nlp_gif.gif`: a
+1080x1080 clip contrasting counting with asking a model, built entirely from
+the pipeline's own output.
+
+```bash
+python -m pip install -r tools/demo/requirements.txt
+python tools/demo/make_quran_nlp_gif.py --preview
+```
+
+No verse text is drawn - only root letters, sura names and references - so
+the clip cannot misquote. `assert_story()` refuses to render if the data
+disagrees with the story: if the two roots no longer share exactly four
+verses, if a theme has no English gloss, if a shard differs from the Tanzil
+source, or if one of the illustration's "wrong" references turns out to be
+right.
+
+Pillow is used without libraqm here, so Arabic is shaped and reordered before
+drawing (arabic-reshaper + python-bidi). Amiri is vendored under
+`tools/demo/fonts/` with its OFL licence, so the clip's Arabic matches the
+site's rather than depending on the machine's fonts.
+
 ## Recording the demo
 
 `tools/demo` is dev-only tooling, separate from the app and its dependencies.

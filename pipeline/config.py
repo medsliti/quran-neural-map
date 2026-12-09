@@ -30,7 +30,12 @@ VERSES_PER_NEIGHBOUR = 6
 #: When scoring a neighbour, count at most this many of its shared verses from
 #: any one sura, so a single story retold within one sura cannot dominate the
 #: co-occurrence count. Set to 0 to disable the cap.
-MAX_VERSES_PER_SURA_IN_SCORE = 2
+#:
+#: 3 rather than 2: at 2 the cap also suppressed صبر/صلاة, whose verses cluster
+#: in al-Baqara (2:45, 2:153, 2:177) without being one retold story. At 3 that
+#: pairing returns and طوع - the Cave narrative the cap exists to damp - stays
+#: out. Measured, not guessed; see the note in the README.
+MAX_VERSES_PER_SURA_IN_SCORE = 3
 #: How many derived word forms to list per root.
 TOP_FORMS = 24
 #: Drop neighbours whose PMI is <= 0 (they co-occur less than chance).

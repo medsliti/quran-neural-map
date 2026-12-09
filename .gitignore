@@ -30,6 +30,10 @@ web/public/mutashabihat/sura/*.json
 # pipeline/data/*.yaml IS committed: it is reviewed data, not generated
 # output - people.yaml and story_passages.yaml carry human decisions.
 
+# Preview frames are a debugging aid for the GIF script, regenerated with
+# --preview whenever they are needed.
+docs/preview/
+
 # --- Local / editor --------------------------------------------------------
 .DS_Store
 Thumbs.db

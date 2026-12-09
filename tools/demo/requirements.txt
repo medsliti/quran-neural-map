@@ -1,0 +1,8 @@
+# Python dependencies for the dev-only media tooling in this folder.
+# Install with: python -m pip install -r tools/demo/requirements.txt
+Pillow==12.3.0
+# Pillow on this machine is built without libraqm, so Arabic has to be shaped
+# and reordered before it is drawn: arabic-reshaper picks the contextual
+# letter forms, python-bidi puts them in visual order.
+arabic-reshaper==3.1.0
+python-bidi==0.6.12
